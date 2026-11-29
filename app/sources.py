@@ -200,9 +200,10 @@ def sync_source(source_id):
     with nodes.lock:
         for item in items:
             touched.add(_upsert(source_id, item, now))
-        # пропавшие из источника (источник ответил успешно — можно удалять)
+        # пропавшие из источника (источник ответил успешно — можно удалять); мосты в API источника нет —
+        # их ведёт bridges.sync_source ниже
         seen = {i["external_id"] for i in items}
-        for r in db.q("SELECT id, node_id, external_id FROM source_nodes WHERE source_id=?", (source_id,)):
+        for r in db.q("SELECT id, node_id, external_id FROM source_nodes WHERE source_id=? AND bridge=0", (source_id,)):
             if r["external_id"] not in seen:
                 db.x("DELETE FROM source_nodes WHERE id=?", (r["id"],))
                 touched.add(r["node_id"])
@@ -211,10 +212,13 @@ def sync_source(source_id):
             if res["changed"]:
                 changed.append(node_id)
             fresh += res["new_extras"]
-    msg = f"{len(items)} нод, изменилось целей: {len(changed)}"
+    from . import bridges  # мосты — вместе с нодами: хосты источника → dig A → сверка с адресами нод
+
+    bmsg, bchanged = bridges.sync_source(src, now)
+    msg = f"{len(items)} нод, изменилось целей: {len(changed)}" + (f"; {bmsg}" if bmsg else "")
     _set_status(source_id, True, msg)
-    urgent_check(changed + fresh)
-    return True, msg, changed
+    urgent_check(list(dict.fromkeys(changed + fresh + bchanged)))
+    return True, msg, changed + bchanged
 
 
 def sync_node(source_node_id):
@@ -223,6 +227,18 @@ def sync_node(source_node_id):
     if not sn:
         return False, "нода не найдена", []
     src = db.q1("SELECT * FROM sources WHERE id=?", (sn["source_id"],))
+    if sn["bridge"]:
+        # мост: заново хосты источника и dig A — мост обновится, удалится или останется как был
+        from . import bridges
+
+        bmsg, changed = bridges.sync_source(src)
+        still = db.q1("SELECT resolved FROM source_nodes WHERE id=?", (source_node_id,))
+        if changed:
+            urgent_check(changed)
+        if not still:
+            return True, f"мост удалён: домена нет в хостах или он указывает на ноду источника ({bmsg})", changed
+        ips = ", ".join(json.loads(still["resolved"] or "[]")) or "не резолвится"
+        return True, f"мост: {sn['address']} → {ips} ({bmsg})", changed
     try:
         item = fetch_one(src, sn["external_id"])
     except NotFound:

@@ -1,10 +1,12 @@
 """Логин, admin-режим: плитки по источникам, карточка ноды и связывание, задания, терминал.
 `/` и `/check` диспетчеризуются по режиму."""
 
+import json
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import auth, db, jobs, nodes, routes_status, settings, sources, state, traffic, views
+from . import auth, db, geoip, jobs, nodes, routes_status, settings, sources, state, traffic, views
 
 router = APIRouter()
 
@@ -192,6 +194,12 @@ def node_page(request: Request, node_id: str, addr: str = ""):
     node["revivable"] = views.revivable(node)
     linked = nodes.linked(node_id)
     addresses = _addresses(node, linked)
+    bridge = None
+    bsn = next((sn for sn in linked if sn["bridge"]), None)
+    if bsn:
+        resolved = json.loads(bsn["resolved"] or "[]")
+        geo = geoip.lookup(resolved[0]) if resolved else None
+        bridge = {"resolved": resolved, "resolved_at": bsn["resolved_at"], "geo": geo}
     # история: основной и доп. адреса вместе, ?addr= — только один адрес
     family = [node_id] + [e["id"] for e in (addresses["extras"] if addresses else [])]
     marks = ",".join("?" * len(family))
@@ -212,6 +220,7 @@ def node_page(request: Request, node_id: str, addr: str = ""):
         "node.html",
         node=node,
         addresses=addresses,
+        bridge=bridge,
         hist_addr=addr,
         linked=linked,
         charts=_traffic_charts(node_id),

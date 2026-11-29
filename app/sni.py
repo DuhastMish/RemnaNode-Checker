@@ -19,6 +19,9 @@ config/nodes/results не меняется — старые чекеры о SNI 
 (чекеру — только для лога).
 Состояние — как у нод, но без инцидентов и алертов: по каждому чекеру fail_streak, упавшим домен считается
 после down_fail_streak неудач подряд (если чекер ни разу не видел его рабочим — с первой).
+
+Мосты (app/bridges.py) ведёт синхронизация источника; здесь только флаг sni_domains.bridge: домен-мост по HTTP
+не проверяется (чекеру не отдаётся) — он проверяется как нода.
 """
 
 import ipaddress
@@ -185,6 +188,7 @@ def sync_all():
                 )
         if changed:
             db.kv_set("sni_revision", revision() + 1)
+    mark_bridges()
     msg = f"{len(want)} доменов из {total_hosts} хостов"
     if invalid:
         msg += f", некорректных значений: {len(invalid)}"
@@ -202,12 +206,31 @@ def sync_all():
     return msg
 
 
+# ---------- мосты ----------
+
+
+def mark_bridges():
+    """sni_domains.bridge = есть нода-мост с этим доменом. Вызывается после синхронизации мостов и сбора доменов."""
+    with _lock:
+        cur = db.conn().execute(
+            "UPDATE sni_domains SET bridge = (domain IN (SELECT address FROM source_nodes WHERE bridge=1)) "
+            "WHERE bridge != (domain IN (SELECT address FROM source_nodes WHERE bridge=1))"
+        )
+        db.conn().commit()
+        if cur.rowcount:
+            db.kv_set("sni_revision", revision() + 1)  # набор доменов для HTTP-проверки изменился
+
+
 def remnawave_sources():
     return [dict(r) for r in db.q("SELECT id, name FROM sources WHERE type='remnawave' ORDER BY id")]
 
 
 def for_agent():
-    return [{"sni_id": r["id"], "domain": r["domain"]} for r in db.q("SELECT id, domain FROM sni_domains ORDER BY id")]
+    # мосты по HTTP не проверяются — они проверяются как ноды
+    return [
+        {"sni_id": r["id"], "domain": r["domain"]}
+        for r in db.q("SELECT id, domain FROM sni_domains WHERE bridge=0 ORDER BY id")
+    ]
 
 
 # ---------- результаты чекеров ----------

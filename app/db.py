@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS source_nodes (
     is_primary    INTEGER DEFAULT 1,          -- адрес цели берётся у основной ноды
     ips           TEXT DEFAULT '[]',          -- Remnawave: доп. адреса VPS, JSON [{"ip", "status"}]
     last_seen_at  INTEGER,
+    bridge        INTEGER NOT NULL DEFAULT 0,  -- 1: синтетическая нода-мост из домена хоста (external_id bridge:домен)
+    resolved      TEXT NOT NULL DEFAULT '[]',  -- мост: A-записи домена при последней синхронизации, JSON ["1.2.3.4"]
+    resolved_at   INTEGER,                     -- мост: когда домен резолвился успешно
     UNIQUE (source_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS idx_sn_node ON source_nodes(node_id);
@@ -131,6 +134,7 @@ CREATE TABLE IF NOT EXISTS traffic_samples (
     rx_total      INTEGER,
     tx_total      INTEGER,
     users_online  INTEGER,
+    iface         TEXT,                       -- с какого интерфейса нода сняла счётчики (eth0)
     PRIMARY KEY (sn_id, ts)
 );
 -- состояние проверки «обрыв трафика» по ноде источника
@@ -142,6 +146,8 @@ CREATE TABLE IF NOT EXISTS traffic_state (
     below_since    INTEGER,                   -- с какого момента ниже порога (ещё не обрыв)
     drop_at        INTEGER,                   -- открытый обрыв: начало
     drop_base_bps  REAL,                      -- база на момент обрыва
+    iface          TEXT,                      -- интерфейс последнего замера
+    iface_list     TEXT,                      -- интерфейсы сервера по данным ноды, JSON ["lo", "eth0"]
     updated_at     INTEGER
 );
 
@@ -180,6 +186,7 @@ CREATE TABLE IF NOT EXISTS sni_domains (
     domain      TEXT NOT NULL UNIQUE,         -- нормализован: нижний регистр, punycode
     is_active   INTEGER NOT NULL DEFAULT 1,   -- 0: все хосты с этим SNI отключены
     hosts       TEXT NOT NULL DEFAULT '[]',   -- JSON [{source_id, source, remark, disabled}]
+    bridge      INTEGER NOT NULL DEFAULT 0,   -- 1: домен — мост (есть нода-мост), по HTTP не проверяется
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL
 );
@@ -282,6 +289,13 @@ def init():
         ("nodes", "ip_status", "TEXT DEFAULT ''"),
         ("source_nodes", "ips", "TEXT DEFAULT '[]'"),
         ("incidents", "extra_announced", "TEXT DEFAULT '[]'"),
+        ("traffic_samples", "iface", "TEXT"),
+        ("traffic_state", "iface", "TEXT"),
+        ("traffic_state", "iface_list", "TEXT"),
+        ("sni_domains", "bridge", "INTEGER NOT NULL DEFAULT 0"),
+        ("source_nodes", "bridge", "INTEGER NOT NULL DEFAULT 0"),
+        ("source_nodes", "resolved", "TEXT NOT NULL DEFAULT '[]'"),
+        ("source_nodes", "resolved_at", "INTEGER"),
     ):
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")

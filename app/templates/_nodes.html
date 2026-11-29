@@ -48,9 +48,16 @@
 </section>
 {% endmacro %}
 
-{% macro toolbar() %}
-<div class="toolbar">
+{% macro toolbar(kinds=False) %}
+<div class="toolbar" id="toolbar">
   <input type="search" id="q" placeholder="Поиск по имени или адресу…" autocomplete="off">
+  {% if kinds %}
+  <div class="seg" id="kind" title="мосты — промежуточные серверы из «Адреса» хостов">
+    <button type="button" data-k="all" class="on">Все</button>
+    <button type="button" data-k="bridge">Мосты</button>
+    <button type="button" data-k="node">Ноды</button>
+  </div>
+  {% endif %}
   <div class="seg" id="seg">
     <button type="button" data-f="all" class="on">Все</button>
     <button type="button" data-f="up">Работают</button>
@@ -74,17 +81,19 @@
 {% macro node_card(r, href=None, admin=False) %}
 {% set dot = r.color if r.target_active else 'grey' %}
 <{{ 'a' if href else 'div' }} class="ncard {{ dot }}"{% if href %} href="{{ href }}"{% endif %}
-  data-f="{{ r.view }}" data-q="{{ (r.name ~ ' ' ~ r.address ~ ' ' ~ (r.country or ''))|lower }}">
+  data-f="{{ r.view }}" data-k="{{ r.kind or 'node' }}" data-q="{{ (r.name ~ ' ' ~ r.address ~ ' ' ~ (r.country or '') ~ ' ' ~ (r.resolved or [])|join(' ') ~ (' мост' if r.bridge else ''))|lower }}">
   <div class="top">
     {{ pulse(dot) }}
     <span class="name">{% if r.country %}<span class="flag" title="{{ r.country }}">{{ r.country|flag }}</span>{% endif %}{{ r.name or '—' }}</span>
+    {% if r.bridge %}<span class="badge bridge" title="мост: домен из «Адреса» хоста, его IP нет среди нод источника — проверяется по домену, IP может меняться">мост</span>{% endif %}
     {% if admin and r.linked_count > 1 %}<span class="badge" title="связана с нодами других источников">×{{ r.linked_count }}</span>{% endif %}
     <span class="meta">
       {% if r.latency is not none %}<span class="lat">{{ r.latency }} мс</span>{% endif %}
       {% if r.uptime is not none %}<span class="up {{ 'ok' if r.uptime >= 99 else ('warn' if r.uptime >= 90 else 'bad') }}">{{ r.uptime }}%</span>{% endif %}
     </span>
   </div>
-  <div class="sub"><code>{{ r.address }}</code>{% if r.fresh_port %}:{{ r.fresh_port }}{% endif %}</div>
+  <div class="sub"><code>{{ r.address }}</code>{% if r.fresh_port %}:{{ r.fresh_port }}{% endif %}
+    {%- if r.bridge %} → {% if r.resolved %}<code>{{ r.resolved|join(', ') }}</code>{% else %}не резолвится{% endif %}{% endif %}</div>
   {{ bars(r) }}
   <div class="foot">
     <span>
@@ -110,31 +119,40 @@
 
 {% macro filter_script() %}
 <script>
-// Поиск и фильтр по карточкам; состояние переживает автообновление страницы (раз в 30 с).
+// Поиск и фильтры по карточкам; состояние переживает автообновление (base.html заменяет содержимое <main> —
+// поэтому элементы ищутся заново при каждом применении, обработчики висят на document, а после обновления
+// фильтр применяется снова по событию nodecheck:refreshed) и перезагрузку вкладки.
 (function () {
   const KEY = 'nodecheck.filter.' + location.pathname + location.search;
-  const q = document.getElementById('q'), seg = document.getElementById('seg');
-  const cards = [...document.querySelectorAll('.ncard')];
-  const empty = document.getElementById('empty');
-  let st = {q: '', f: 'all'};
+  const $ = id => document.getElementById(id);
+  let st = {q: '', f: 'all', k: 'all'};
   try { st = Object.assign(st, JSON.parse(sessionStorage.getItem(KEY) || '{}')); } catch (e) {}
   function apply() {
-    const needle = st.q.trim().toLowerCase();
+    const needle = st.q.trim().toLowerCase(), kind = $('kind'), seg = $('seg'), q = $('q');
+    const k = kind ? st.k : 'all';  // нет мостов — нет и переключателя
+    const cards = document.querySelectorAll('.ncard'), empty = $('empty');
     let shown = 0;
     for (const c of cards) {
-      const ok = (st.f === 'all' || c.dataset.f === st.f) && (!needle || c.dataset.q.includes(needle));
+      const ok = (st.f === 'all' || c.dataset.f === st.f) && (!needle || c.dataset.q.includes(needle))
+        && (k === 'all' || (c.dataset.k || 'node') === k);
       c.hidden = !ok; if (ok) shown++;
     }
     if (empty) empty.hidden = shown > 0 || !cards.length;
-    for (const b of seg.children) b.classList.toggle('on', b.dataset.f === st.f);
+    if (seg) for (const b of seg.children) b.classList.toggle('on', b.dataset.f === st.f);
+    if (kind) for (const b of kind.children) b.classList.toggle('on', b.dataset.k === st.k);
+    if (q && q.value !== st.q && document.activeElement !== q) q.value = st.q;
     try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
   }
-  q.value = st.q;
-  q.addEventListener('input', () => { st.q = q.value; apply(); });
-  seg.addEventListener('click', e => { if (e.target.dataset.f) { st.f = e.target.dataset.f; apply(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'q') { st.q = e.target.value; apply(); } });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#seg button, #kind button');
+    if (!b) return;
+    if (b.dataset.f) st.f = b.dataset.f;
+    if (b.dataset.k) st.k = b.dataset.k;
+    apply();
+  });
+  document.addEventListener('nodecheck:refreshed', apply);
   apply();
-  // автообновление, но не пока человек печатает
-  setInterval(() => { if (document.activeElement !== q && !document.hidden) location.reload(); }, 30000);
 })();
 </script>
 {% endmacro %}

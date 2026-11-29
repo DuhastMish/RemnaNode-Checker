@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set live = 60 %}{# автообновление: период «Авто», с #}
 {% block content %}
 <div class="card">
   <h2><span class="dot {{ node.color }}"></span><code>{{ node.address or '—' }}</code>{% if node.fresh_port %} :{{ node.fresh_port }}{% endif %}</h2>
@@ -10,6 +11,13 @@
     · ревизия {{ node.rev }} · изменена {{ node.updated_at|ago }}
     <br>node_id <code>{{ node.id }}</code>
   </div>
+  {% if bridge %}<p style="margin:10px 0 0"><span class="badge bridge" style="margin:0 6px 0 0">мост</span>
+    Домен из поля «Адрес» хоста; его IP нет среди нод источника. Чекеры проверяют домен — IP может меняться.<br>
+    <span class="muted">A-записи:</span> {% if bridge.resolved %}<code>{{ bridge.resolved|join(', ') }}</code>
+      {%- if bridge.geo %} · {% if bridge.geo.country %}<span class="flag">{{ bridge.geo.country|flag }}</span>{% endif %}{{ bridge.geo.country_name or bridge.geo.country }}
+        {%- if bridge.geo.city %}, {{ bridge.geo.city }}{% endif %}{% if bridge.geo.org %} · {{ bridge.geo.org }}{% endif %}{% endif %}
+      {%- else %}не резолвится{% endif %}
+    {% if bridge.resolved_at %}<span class="muted">· обновлено {{ bridge.resolved_at|ago }} (при синхронизации источника)</span>{% endif %}</p>{% endif %}
   {% if node.revivable %}<p class="ok"><b>Можно вернуть в работу:</b> все чекеры видят ноду рабочей
     {{ node.ok_streak }} проверок подряд (с {{ node.ok_since|dt }}, {{ node.ok_since|duration }}).</p>{% endif %}
   {% if not node.is_active %}<p class="muted">Нода отключена в источнике: проверяется как обычно, но плитка серая,
@@ -65,9 +73,18 @@
     <span>сейчас <b>{{ (st.rate_bps / 1e6)|round(1) if st.rate_bps is not none else '—' }}</b> Мбит/с</span>
     <span>база <b>{{ (st.base_bps / 1e6)|round(1) if st.base_bps is not none else '—' }}</b> Мбит/с</span>
     <span>онлайн <b>{{ st.users_online if st.users_online is not none else '—' }}</b></span>
+    {% if c.chart.iface %}<span title="интерфейс сервера, с которого нода снимает счётчики">интерфейс <b>{{ c.chart.iface }}</b></span>{% endif %}
     {% if st.drop_at %}<span class="bad">обрыв с {{ st.drop_at|dt }} ({{ st.drop_at|duration }}), было {{ (st.drop_base_bps / 1e6)|round(1) }} Мбит/с</span>
     {% elif st.below_since %}<span class="warn">ниже порога {{ st.below_since|duration }}</span>{% endif %}
   </div>
+  {% if c.chart.unreliable %}<p class="bad" style="margin:0 0 10px">Скорость недостоверна: нода снимает статистику
+    с <b>{{ c.chart.iface }}</b>, а интерфейсы сервера по её же данным — {{ c.chart.iface_list|join(', ') }}.
+    Обрыв трафика по этой ноде не проверяется. Перезапустите remnanode или отключите лишний интерфейс на сервере.</p>{% endif %}
+  {% if c.chart.stale_since %}<p class="warn" style="margin:0 0 10px;color:var(--orange)">Панель не отдаёт счётчики
+    трафика этой ноды с {{ c.chart.stale_since|dt }} ({{ c.chart.stale_since|duration }}).</p>{% endif %}
+  {% if c.chart.switches %}<p class="muted" style="margin:0 0 10px">Нода меняла интерфейс статистики:
+    {% for ts, a, b in c.chart.switches %}{{ a }} → {{ b }} в {{ ts|dt }}{{ ', ' if not loop.last }}{% endfor %}.
+    Через смену скорость не считается, база — только по текущему интерфейсу.</p>{% endif %}
   <svg class="tchart" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="трафик за сутки">
     <path d="{{ c.svg.fill }}" class="fill"/>
     <path d="{{ c.svg.line }}" class="line" vector-effect="non-scaling-stroke"/>
@@ -85,7 +102,7 @@
     <tr><th>Источник</th><th>Имя</th><th>Адрес</th><th>Порт прокси</th><th>Флаги</th><th>Видна в источнике</th><th></th></tr>
     {% for sn in linked %}
     <tr>
-      <td>{{ sn.source_name }}{% if sn.is_primary %} <span class="badge">основная</span>{% endif %}</td>
+      <td>{{ sn.source_name }}{% if sn.is_primary %} <span class="badge">основная</span>{% endif %}{% if sn.bridge %} <span class="badge bridge">мост</span>{% endif %}</td>
       <td>{% if sn.country %}<span class="flag" title="{{ sn.country }}">{{ sn.country|flag }}</span>{% endif %}{{ sn.name or '—' }}</td>
       <td><code>{{ sn.address }}</code>{% if sn.address != node.address %} <span class="bad">≠</span>{% endif %}</td>
       <td>{{ sn.fresh_port or '—' }}</td>
@@ -93,7 +110,7 @@
       <td class="muted">{{ sn.last_seen_at|ago }}</td>
       <td>
         <div class="actions" style="margin:0">
-          <form method="post" action="/sn/{{ sn.id }}/sync"><button type="submit" class="secondary">Синхронизировать ноду</button></form>
+          <form method="post" action="/sn/{{ sn.id }}/sync"><button type="submit" class="secondary"{% if sn.bridge %} title="хосты источника и dig A домена: мост обновится или удалится"{% endif %}>Синхронизировать ноду</button></form>
           {% if linked|length > 1 %}
             {% if not sn.is_primary %}<form method="post" action="/sn/{{ sn.id }}/primary"><button type="submit" class="secondary">Сделать основной</button></form>{% endif %}
             <form method="post" action="/sn/{{ sn.id }}/unlink" onsubmit="return confirm('Отделить эту ноду в собственную проверку?')"><button type="submit" class="secondary">Отвязать</button></form>

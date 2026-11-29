@@ -267,7 +267,7 @@ def _extra_step(node_id):
 
 def _node_label(node_id):
     rows = db.q(
-        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country FROM source_nodes sn "
+        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country, sn.bridge FROM source_nodes sn "
         "JOIN sources s ON s.id = sn.source_id "
         "WHERE sn.node_id=? ORDER BY sn.is_primary DESC, sn.id",
         (node_id,),
@@ -318,7 +318,10 @@ def _send_node(node_id, text_for, payload):
     for route in alerts.source_routes(n["source_id"] for n in names):
         ids = {s["id"] for s in route.sources}
         mine = [n for n in names if n["source_id"] in ids]
-        title = ", ".join(f"{n['name'] or n['external_id']} ({n['source']})" for n in mine) or node_id
+        title = (
+            ", ".join(f"{'мост ' if n['bridge'] else ''}{n['name'] or n['external_id']} ({n['source']})" for n in mine)
+            or node_id
+        )
         alerts.send_routed(route, {**payload, "text": text_for(title), "sources": mine, "ts": int(time.time())})
 
 

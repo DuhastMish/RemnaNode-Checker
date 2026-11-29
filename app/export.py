@@ -16,7 +16,7 @@ def payload(source):
         "SELECT sn.external_id, sn.name, sn.address, n.id AS node_id, COALESCE(ns.color, 'grey') AS state, "
         "ns.up_count, ns.down_count, ns.incident_id, ns.updated_at "
         "FROM source_nodes sn JOIN nodes n ON n.id = sn.node_id LEFT JOIN node_state ns ON ns.node_id = n.id "
-        "WHERE sn.source_id=? ORDER BY sn.id",
+        "WHERE sn.source_id=? AND sn.bridge=0 ORDER BY sn.id",  # мостов в источнике нет — их external_id ему чужой
         (source["id"],),
     )
     return {

@@ -1,5 +1,6 @@
 """Общее для роутов: шаблоны, выборка нод с текущим состоянием, фильтры."""
 
+import json
 import os
 import time
 
@@ -100,7 +101,7 @@ def nodes_with_state(source_id=None):
     """Ноды источников (плитки) с агрегированным состоянием их цели проверки."""
     sql = (
         "SELECT sn.id AS sn_id, sn.source_id, sn.external_id, sn.name, sn.address, sn.flags, sn.country, sn.is_active, "
-        "sn.is_primary, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
+        "sn.is_primary, sn.bridge, sn.resolved, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
         "COALESCE(ns.color, 'grey') AS color, COALESCE(ns.probe_color, 'grey') AS probe_color, "
         "COALESCE(ns.ok_streak, 0) AS ok_streak, ns.ok_since, "
         "n.is_active AS target_active, ns.updated_at AS checked_at, ns.up_count, ns.down_count, "
@@ -114,7 +115,7 @@ def nodes_with_state(source_id=None):
     if source_id is not None:
         sql += " WHERE sn.source_id = ?"
         args = (source_id,)
-    sql += " ORDER BY sn.name, sn.address"
+    sql += " ORDER BY sn.bridge DESC, sn.name, sn.address"  # мосты — первыми
     rows = [dict(r) for r in db.q(sql, args)]
     dups = nodes.duplicate_addresses()
     extra = extras_summary()
@@ -126,6 +127,8 @@ def nodes_with_state(source_id=None):
         r["view"] = view_state(r)
         r["revivable"] = revivable(r)
         r["extra_total"], r["extra_up"] = extra.get(r["node_id"], (0, []))
+        r["kind"] = "bridge" if r["bridge"] else "node"
+        r["resolved"] = json.loads(r["resolved"] or "[]") if r["bridge"] else []
     return rows
 
 

@@ -35,6 +35,9 @@ def _public(rows):
             "incident_since": r["incident_since"],
             "probe_color": None,
             "revivable": False,
+            "bridge": r["bridge"],
+            "kind": r["kind"],
+            "resolved": [],  # IP моста публике не показываем — только домен
         }
         for r in rows
     ]

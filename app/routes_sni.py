@@ -1,12 +1,13 @@
 """Дашборд доменов хостов (SNI и «Адрес»), admin и status-режим: вкладки по источникам Remnawave, плитки,
 полоса истории, uptime. Без алертов. Состояние домена общее; вкладка показывает домены хостов своего источника."""
 
+import json
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
-from . import auth, sni, views
+from . import auth, db, sni, views
 
 router = APIRouter()
 
@@ -48,8 +49,15 @@ def rows():
 
 
 def for_source(all_rows, source_id):
-    """Домены вкладки: те, что есть у хостов этого источника. Активность, хосты и поля — по нему же."""
+    """Домены вкладки: те, что есть у хостов этого источника. Активность, хосты и поля — по нему же.
+    Мосты по HTTP не проверяются: серая плитка со ссылкой на ноду-мост, в счётчики не входят, в конце списка."""
     out = []
+    bridge_nodes = {
+        r["address"]: dict(r, resolved=json.loads(r["resolved"] or "[]"))
+        for r in db.q(
+            "SELECT address, node_id, resolved FROM source_nodes WHERE source_id=? AND bridge=1", (source_id,)
+        )
+    }
     for r in all_rows:
         hosts = [h for h in r["hosts"] if h.get("source_id") == source_id]
         if not hosts:
@@ -67,6 +75,10 @@ def for_source(all_rows, source_id):
                 "view": "inactive" if not active else views.view_state({"color": color}),
             }
         )
+        if r["bridge"]:
+            b = bridge_nodes.get(r["domain"]) or {}
+            out[-1].update(color="grey", view="bridge", bridge_node=b.get("node_id"), resolved=b.get("resolved", []))
+    out.sort(key=lambda x: bool(x["bridge"]))  # стабильная: внутри групп порядок по домену сохраняется
     return out
 
 
@@ -98,7 +110,7 @@ def sni_page(request: Request):
         rows=data,
         tabs=tab_list,
         source_id=source_id,
-        stats=views.stats(data),
+        stats=views.stats([r for r in data if not r["bridge"]]),
         checkers=views.checker_stats() if admin else None,
         enabled=sni.enabled(),
         last_sync=last,
@@ -117,4 +129,8 @@ def sni_sync(request: Request, source_id: str = Form("")):
     back = f"/sni?source={quote(source_id)}&" if source_id.isdigit() else "/sni?"
     if not sni.enabled():
         return RedirectResponse(back + "msg=" + quote("Проверка SNI выключена в настройках"), status_code=303)
-    return RedirectResponse(back + "msg=" + quote("Сбор доменов: " + sni.sync_all()), status_code=303)
+    msg = sni.sync_all()
+    return RedirectResponse(
+        back + "msg=" + quote("Домены обновлены" if sni.last_sync["ok"] else "Ошибка сбора доменов: " + msg),
+        status_code=303,
+    )

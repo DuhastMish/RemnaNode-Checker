@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set live = 30 %}{# автообновление: период «Авто», с #}
 {% from "_nodes.html" import pulse, alerts_block, stats_block, toolbar, node_card, filter_script %}
 {% block content %}
 <div class="tabs">
@@ -14,7 +15,7 @@
 
 <h2 class="section">Все системы</h2>
 {{ stats_block(stats) }}
-{% call toolbar() %}{% endcall %}
+{% call toolbar(kinds=rows|selectattr('bridge')|list|length > 0) %}{% endcall %}
 <div class="ngrid">
 {% for r in rows %}{{ node_card(r) }}{% else %}<p class="muted">Данных пока нет</p>{% endfor %}
 </div>

@@ -20,7 +20,13 @@ header{display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:
 header .brand{font-weight:600;color:var(--text)}
 header nav a{margin-right:14px;color:var(--muted)}
 header nav a.active,header nav a:hover{color:var(--text)}
-header .right{margin-left:auto;color:var(--muted);font-size:13px}
+header .right{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:14px}
+/* автообновление: ↻ + период, как в Grafana */
+.refresh{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:6px;background:#0f1115}
+.refresh button{background:none;border:0;border-right:1px solid var(--border);border-radius:6px 0 0 6px;color:var(--muted);padding:3px 9px;font-size:14px;line-height:1.4}
+.refresh button:hover{color:var(--text)}
+.refresh select{width:auto;border:0;background:transparent;color:var(--muted);padding:3px 6px;font-size:13px;cursor:pointer}
+.refresh.busy button{color:var(--accent)}.refresh.err button{color:var(--red)}
 main{max-width:1200px;margin:0 auto;padding:20px}
 .flash{background:#1f2a3d;border:1px solid #2e4470;padding:10px 14px;border-radius:8px;margin-bottom:16px}
 .tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
@@ -35,6 +41,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 .tile.green{border-left-color:var(--green)}.tile.yellow{border-left-color:var(--yellow)}.tile.orange{border-left-color:var(--orange)}.tile.red{border-left-color:var(--red)}
 .tile .warn{color:var(--orange);font-size:12px}
 .badge{display:inline-block;font-size:11px;padding:0 6px;border-radius:8px;border:1px solid var(--border);color:var(--muted);margin-left:4px}
+.badge.bridge{color:#b48cff;border-color:#5b3f8f}
 .tile .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .sub{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .flags{color:var(--yellow);font-size:12px}
@@ -128,22 +135,120 @@ a.ncard:hover{border-color:#3a4150}
   <nav>
   {% if mode == 'admin' %}
     <a href="/" class="{{ 'active' if title == 'Ноды' }}">Ноды</a>
-    <a href="/sources" class="{{ 'active' if title == 'Источники' }}">Источники</a>
     <a href="/sni" class="{{ 'active' if title == 'SNI' }}">SNI</a>
     <a href="/checkers" class="{{ 'active' if title == 'Чекеры' }}">Чекеры</a>
-    <a href="/terminal" class="{{ 'active' if title == 'Терминал' }}">Терминал</a>
+    <a href="/sources" class="{{ 'active' if title == 'Источники' }}">Источники</a>
     <a href="/settings" class="{{ 'active' if title == 'Настройки' }}">Настройки</a>
+    <a href="/terminal" class="{{ 'active' if title == 'Терминал' }}">Терминал</a>
   {% else %}
     <a href="/" class="{{ 'active' if title == 'Статус' }}">Статус</a>
     <a href="/check" class="{{ 'active' if title == 'Проверить' }}">Проверить</a>
     {% if sni_enabled %}<a href="/sni" class="{{ 'active' if title == 'SNI' }}">SNI</a>{% endif %}
   {% endif %}
   </nav>
-  <span class="right"><a href="/logout">выйти</a></span>
+  <span class="right">
+    {% if live %}<span class="refresh" id="rf" data-auto="{{ live }}">
+      <button type="button" id="rf-now" title="Обновить сейчас">↻</button>
+      <select id="rf-every" title="Автообновление">
+        <option value="off">Выкл</option>
+        <option value="auto">Авто ({{ live // 60 ~ ' мин' if live >= 60 else live ~ ' с' }})</option>
+        <option value="10">10 с</option><option value="30">30 с</option><option value="60">1 мин</option>
+        <option value="300">5 мин</option><option value="900">15 мин</option><option value="1800">30 мин</option>
+      </select>
+    </span>{% endif %}
+    <a href="/logout">выйти</a>
+  </span>
 </header>
 <main>
 {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
+{% if live %}
+<script>
+// Автообновление без перезагрузки: страница запрашивается заново и <main> «доращивается» до нового HTML
+// на месте (morph) — фокус, введённый текст, прокрутка и открытые списки не сбрасываются.
+// Период — как в Grafana: Выкл / Авто (своё у страницы) / 10 с … 30 мин; выбор общий для всех страниц.
+(function () {
+  const KEY = 'nodecheck.refresh';
+  const box = document.getElementById('rf'), sel = document.getElementById('rf-every');
+  const btn = document.getElementById('rf-now'), main = document.querySelector('main');
+  const auto = +box.dataset.auto || 30;
+  let timer = null, busy = false, last = Date.now();
+  sel.value = localStorage.getItem(KEY) || 'auto';
+  if (!sel.value) sel.value = 'auto';
+
+  const period = () => sel.value === 'off' ? 0 : (sel.value === 'auto' ? auto : +sel.value) * 1000;
+
+  function morph(old, neu) {
+    if (old.nodeType !== neu.nodeType || old.nodeName !== neu.nodeName) { old.replaceWith(neu); return; }
+    if (old.nodeType !== 1) { if (old.nodeValue !== neu.nodeValue) old.nodeValue = neu.nodeValue; return; }
+    if (old.nodeName === 'SCRIPT') return;  // скрипты страницы уже работают — не трогаем
+    for (const a of [...old.attributes]) if (!neu.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of neu.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+    if (old.nodeName === 'TEXTAREA') return;  // введённый текст — пользователя
+    // дети: элементы с id сопоставляются по id (поиск, фильтры, панель — не пересоздаются, даже если выше
+    // появился новый блок), остальные — по порядку
+    let cur = old.firstChild;
+    for (const n of [...neu.childNodes]) {
+      const id = n.nodeType === 1 && n.id;
+      if (id) {
+        const m = [...old.children].find(x => x.id === id);
+        if (m && m !== cur) old.insertBefore(m, cur);
+        if (m) cur = m;
+      }
+      if (!cur) { old.appendChild(n); continue; }
+      if (cur.nodeType === 1 && cur.id && cur.id !== id) { old.insertBefore(n, cur); continue; }  // не портим чужой id
+      const next = cur.nextSibling;
+      morph(cur, n);
+      cur = next;
+    }
+    while (cur) { const next = cur.nextSibling; cur.remove(); cur = next; }
+  }
+
+  async function refresh() {
+    if (busy) return;
+    // открытый выпадающий список закрылся бы — подождём следующего раза
+    if (document.activeElement && document.activeElement.tagName === 'SELECT' && main.contains(document.activeElement)) return;
+    busy = true; box.classList.add('busy');
+    try {
+      const url = new URL(location.href); url.searchParams.delete('msg');
+      const r = await fetch(url, {cache: 'no-store', credentials: 'same-origin'});
+      if (r.redirected || !r.ok) { if (r.status === 401 || r.redirected) location.reload(); throw new Error('HTTP ' + r.status); }
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const fresh = doc.querySelector('main');
+      if (!fresh) throw new Error('нет содержимого');
+      morph(main, fresh);
+      document.dispatchEvent(new Event('nodecheck:refreshed'));
+      last = Date.now();
+      box.classList.remove('err');
+      btn.title = 'Обновлено ' + new Date().toLocaleTimeString() + ' · обновить сейчас';
+    } catch (e) {
+      box.classList.add('err');
+      btn.title = 'Не удалось обновить (' + e.message + ') · повторить';
+    } finally {
+      busy = false; box.classList.remove('busy');
+    }
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    const p = period();
+    if (!p) return;
+    timer = setTimeout(async () => {
+      if (!document.hidden) await refresh();
+      schedule();
+    }, Math.max(1000, p - (Date.now() - last)));
+  }
+
+  sel.addEventListener('change', () => { localStorage.setItem(KEY, sel.value); schedule(); });
+  btn.addEventListener('click', async () => { await refresh(); schedule(); });
+  // вкладка снова видна, а обновление уже просрочено — сразу
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && period() && Date.now() - last >= period()) refresh().then(schedule);
+  });
+  schedule();
+})();
+</script>
+{% endif %}
 </body>
 </html>
