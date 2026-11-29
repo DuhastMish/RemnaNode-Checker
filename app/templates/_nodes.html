@@ -92,8 +92,11 @@
       {% if r.uptime is not none %}<span class="up {{ 'ok' if r.uptime >= 99 else ('warn' if r.uptime >= 90 else 'bad') }}">{{ r.uptime }}%</span>{% endif %}
     </span>
   </div>
-  <div class="sub"><code>{{ r.address }}</code>{% if r.fresh_port %}:{{ r.fresh_port }}{% endif %}
-    {%- if r.bridge %} → {% if r.resolved %}<code>{{ r.resolved|join(', ') }}</code>{% else %}не резолвится{% endif %}{% endif %}</div>
+  {% if r.bridge %}{# имя моста — уже домен; здесь — куда он сейчас указывает #}
+  <div class="sub">{% if r.resolved %}→ <code>{{ r.resolved|join(', ') }}</code>{% else %}<code>{{ r.address }}</code>{% endif %}</div>
+  {% else %}
+  <div class="sub"><code>{{ r.address }}</code>{% if r.fresh_port %}:{{ r.fresh_port }}{% endif %}</div>
+  {% endif %}
   {{ bars(r) }}
   <div class="foot">
     <span>
