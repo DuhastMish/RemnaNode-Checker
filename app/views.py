@@ -104,7 +104,7 @@ def nodes_with_state(source_id=None):
     """Ноды источников (плитки) с агрегированным состоянием их цели проверки."""
     sql = (
         "SELECT sn.id AS sn_id, sn.source_id, sn.external_id, sn.name, sn.address, sn.flags, sn.country, sn.is_active, "
-        "sn.is_primary, sn.bridge, sn.resolved, sn.alerts_muted, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
+        "sn.is_primary, sn.bridge, sn.resolved, sn.disabled, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
         "COALESCE(ns.color, 'grey') AS color, COALESCE(ns.probe_color, 'grey') AS probe_color, "
         "COALESCE(ns.ok_streak, 0) AS ok_streak, ns.ok_since, "
         "n.is_active AS target_active, ns.updated_at AS checked_at, ns.up_count, ns.down_count, "
@@ -169,8 +169,8 @@ def revivable(r):
 
 
 def view_state(r):
-    """Для фильтра на странице: up | down | inactive | unknown."""
-    if not r.get("target_active", 1):
+    """Для фильтра на странице: up | down | inactive | unknown. Выключенная в панели — как неактивная."""
+    if not r.get("target_active", 1) or r.get("disabled"):
         return "inactive"
     return {"green": "up", "orange": "down", "red": "down"}.get(r["color"], "unknown")
 
@@ -281,9 +281,10 @@ def active_alerts(source_id=None):
     Одна запись на ноду: инцидент и обрывы трафика сводятся в неё строками (lines), цвет — худший,
     since — самое раннее начало.
     """
-    in_source = ""
-    if source_id is not None:
-        in_source = " AND EXISTS (SELECT 1 FROM source_nodes x WHERE x.node_id = n.id AND x.source_id = ?)"
+    # нода есть в этом источнике (или в любом) и там не выключена в панели — иначе её оповещения скрыты
+    in_source = " AND EXISTS (SELECT 1 FROM source_nodes x WHERE x.node_id = n.id AND x.disabled = 0" + (
+        ")" if source_id is None else " AND x.source_id = ?)"
+    )
     args = () if source_id is None else (source_id,)
     by_node: dict = {}
 

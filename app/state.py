@@ -167,8 +167,8 @@ def recompute(node_id, online=None, now=None):
     node_state.updated_at — время последнего результата (для «проверена N мин назад»).
     """
     probe, up, down, last_ts, (ok_streak, ok_since) = aggregate(node_id, online, now)
-    node = db.q1("SELECT is_active, parent_id FROM nodes WHERE id=?", (node_id,))
-    color = probe if node and node["is_active"] else "grey"
+    node = db.q1("SELECT is_active, parent_id, off FROM nodes WHERE id=?", (node_id,))
+    color = probe if node and node["is_active"] and not node["off"] else "grey"  # выключенная в панели — серая
     with _lock:
         row = db.q1("SELECT color FROM node_state WHERE node_id=?", (node_id,))
         old = row["color"] if row else "grey"
@@ -267,7 +267,7 @@ def _extra_step(node_id):
 
 def _node_label(node_id):
     rows = db.q(
-        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country, sn.bridge, sn.alerts_muted "
+        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country, sn.bridge, sn.disabled "
         "FROM source_nodes sn "
         "JOIN sources s ON s.id = sn.source_id "
         "WHERE sn.node_id=? ORDER BY sn.is_primary DESC, sn.id",
@@ -315,8 +315,8 @@ def _incident_step(node_id, old, color, up, down):
 def _send_node(node_id, text_for, payload):
     """Алерт по ноде — в каналы её источников. В текст и payload попадают только имена нод тех источников,
     в чей канал он уходит (чужие источники связанной ноды не светятся). text_for(title) → text.
-    Ноды с выключенным колокольчиком (alerts_muted) не учитываются: не осталось ни одной — в этот канал не шлём."""
-    names = [n for n in _node_label(node_id) if not n["alerts_muted"]]
+    Выключенные в панели ноды (disabled) не учитываются: не осталось ни одной — в этот канал не шлём."""
+    names = [n for n in _node_label(node_id) if not n["disabled"]]
     if not names:
         return
     for route in alerts.source_routes(n["source_id"] for n in names):

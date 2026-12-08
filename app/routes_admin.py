@@ -133,7 +133,7 @@ def check_post(request: Request, source_id: str = Form(""), node_id: str = Form(
             r["node_id"]
             for r in db.q(
                 "SELECT DISTINCT n.id AS node_id FROM source_nodes sn JOIN nodes n ON n.id = sn.node_id "
-                "WHERE sn.source_id=?",
+                "WHERE sn.source_id=? AND n.off = 0",
                 (source_id,),
             )
         ]
@@ -290,17 +290,19 @@ def node_link(request: Request, node_id: str, other: str = Form("")):
     return RedirectResponse(f"/node/{node_id}?msg={'Связано' if ok else 'Не удалось связать'}", status_code=303)
 
 
-@router.post("/sn/{sn_id}/alerts")
-def sn_alerts(request: Request, sn_id: int):
-    """Колокольчик на плитке: включить/выключить алерты (вебхук и Telegram) по ноде источника. Инциденты
-    и состояние считаются как обычно — не уходят только уведомления."""
+@router.post("/sn/{sn_id}/disable")
+def sn_disable(request: Request, sn_id: int):
+    """Кнопка на плитке: выключить/включить ноду (мост) в панели — без проверок, оповещений и вебхуков,
+    её открытые оповещения скрываются. Включили — сразу внеочередная проверка."""
     auth.require_admin(request)
-    sn = db.q1("SELECT alerts_muted FROM source_nodes WHERE id=?", (sn_id,))
+    sn = db.q1("SELECT disabled FROM source_nodes WHERE id=?", (sn_id,))
     if not sn:
         return JSONResponse({"error": "not found"}, status_code=404)
-    muted = 0 if sn["alerts_muted"] else 1
-    db.x("UPDATE source_nodes SET alerts_muted=? WHERE id=?", (muted, sn_id))
-    return {"muted": bool(muted)}
+    disabled = not sn["disabled"]
+    node_id = nodes.set_disabled(sn_id, disabled)
+    if not disabled and node_id:
+        sources.urgent_check([node_id])
+    return {"disabled": disabled}
 
 
 @router.post("/sn/{sn_id}/unlink")

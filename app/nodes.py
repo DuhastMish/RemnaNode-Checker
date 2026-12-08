@@ -231,7 +231,8 @@ def recompute(node_id):
             if node["address"] != address:
                 carry = _switch_address(node_id, node["address"], address)
         extras_changed, new = _sync_extras(node_id, sns, address, active, carry)
-        if changed or extras_changed:
+        off_changed = _apply_off(node_id, 1 if all(s["disabled"] for s in sns) else 0)
+        if changed or extras_changed or off_changed:
             _bump_revision()
         return {
             "changed": changed,
@@ -241,6 +242,39 @@ def recompute(node_id):
             "extras_changed": extras_changed,
             "new_extras": new,
         }
+
+
+def _apply_off(node_id, off):
+    """Выключение в панели: цель выключена, если выключены все её ноды источников. Выключенная (и её доп. цели)
+    чекерам не отдаётся, плитка серая; открытый инцидент закрывается молча — без [UP] и без «Активных
+    оповещений». Возвращает True, если флаг поменялся (чекерам нужен новый список)."""
+    ids = [node_id] + [r["id"] for r in db.q("SELECT id FROM nodes WHERE parent_id=?", (node_id,))]
+    marks = ",".join("?" * len(ids))
+    cur = db.conn().execute(f"UPDATE nodes SET off=? WHERE id IN ({marks}) AND off != ?", (off, *ids, off))
+    db.conn().commit()
+    if not cur.rowcount:
+        return False
+    if off:
+        now = int(time.time())
+        db.x(f"UPDATE incidents SET closed_at=? WHERE node_id IN ({marks}) AND closed_at IS NULL", (now, *ids))
+        db.x(f"UPDATE node_state SET color='grey', incident_id=NULL WHERE node_id IN ({marks})", ids)
+    return True
+
+
+def set_disabled(sn_id, disabled):
+    """Кнопка на плитке: выключить/включить ноду источника в панели. Возвращает node_id цели или None."""
+    with lock:
+        sn = db.q1("SELECT node_id FROM source_nodes WHERE id=?", (sn_id,))
+        if not sn:
+            return None
+        db.x("UPDATE source_nodes SET disabled=? WHERE id=?", (1 if disabled else 0, sn_id))
+        recompute(sn["node_id"])
+        return sn["node_id"]
+
+
+def is_off(node_id):
+    r = db.q1("SELECT off FROM nodes WHERE id=?", (node_id,))
+    return bool(r and r["off"])
 
 
 def _switch_address(node_id, old_address, new_address):

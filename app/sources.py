@@ -288,6 +288,7 @@ def sync_node(source_node_id):
 
 def urgent_check(node_ids):
     """Внеочередная проверка изменившихся (в т.ч. новых) целей — не ждать планового интервала."""
+    node_ids = [n for n in node_ids if not nodes.is_off(n)]  # выключенные в панели не проверяем
     targets = [t for t in (jobs.target_for_node(node_id) for node_id in node_ids) if t]
     return jobs.create(targets, "sync")
 

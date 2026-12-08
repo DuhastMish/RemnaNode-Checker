@@ -285,8 +285,8 @@ def _alert(sn_id, event, rate, base, users, drop_at, now):
         "SELECT sn.*, s.name AS source FROM source_nodes sn JOIN sources s ON s.id = sn.source_id WHERE sn.id=?",
         (sn_id,),
     )
-    if not sn or sn["alerts_muted"]:
-        return  # нода удалена или колокольчик выключен
+    if not sn or sn["disabled"]:
+        return  # нода удалена или выключена в панели
     title = f"{sn['name'] or sn['external_id']} ({sn['source']}) {sn['address']}"
     r, b = mbps(rate), mbps(base)
     if event == "throughput_drop":
@@ -317,13 +317,13 @@ def _alert(sn_id, event, rate, base, users, drop_at, now):
 
 
 def open_drops():
-    """Открытые обрывы активных нод — для «Активных оповещений»."""
+    """Открытые обрывы активных и не выключенных в панели нод — для «Активных оповещений»."""
     return [
         dict(r)
         for r in db.q(
             "SELECT t.*, sn.node_id, sn.source_id, sn.name, sn.external_id, sn.address, sn.country, s.name AS source "
             "FROM traffic_state t JOIN source_nodes sn ON sn.id = t.sn_id JOIN sources s ON s.id = sn.source_id "
-            "WHERE t.drop_at IS NOT NULL AND sn.is_active = 1 ORDER BY t.drop_at DESC"
+            "WHERE t.drop_at IS NOT NULL AND sn.is_active = 1 AND sn.disabled = 0 ORDER BY t.drop_at DESC"
         )
     ]
 

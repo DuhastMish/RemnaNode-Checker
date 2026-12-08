@@ -83,7 +83,8 @@ def config(request: Request):
 @router.get("/nodes")
 def nodes_list(request: Request):
     _checker(request)
-    rows = db.q("SELECT id, address, rev, fresh_port, is_active FROM nodes WHERE address != '' ORDER BY id")
+    # выключенные в панели (кнопка на плитке) не проверяются: в список не попадают
+    rows = db.q("SELECT id, address, rev, fresh_port, is_active FROM nodes WHERE address != '' AND off = 0 ORDER BY id")
     return {
         "revision": nodes.revision(),
         "nodes": [

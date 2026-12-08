@@ -56,25 +56,22 @@
 </p>
 {{ filter_script() }}
 <script>
-// Колокольчик на плитке: вкл/выкл алерты по ноде. Плитка — ссылка, поэтому клик по кнопке не должен её открыть.
-// Обработчик на document — переживает автообновление (содержимое <main> заменяется).
+// Кнопка на плитке: выключить/включить ноду (мост) в панели. Плитка — ссылка, поэтому клик по кнопке не должен
+// её открыть. После переключения меняются цвет, счётчики и оповещения — обновляем страницу («↻» в шапке
+// обновляет <main> на месте, без перезагрузки). Обработчик на document — переживает автообновление.
 document.addEventListener('click', async function (e) {
-  const b = e.target.closest('.bell');
+  const b = e.target.closest('.pwr');
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
   if (b.disabled) return;
   b.disabled = true;
   try {
-    const r = await fetch('/sn/' + b.dataset.sn + '/alerts', {method: 'POST'});
-    if (!r.ok) throw new Error(r.status);
-    const muted = (await r.json()).muted;
-    b.classList.toggle('off', muted);
-    b.textContent = muted ? '🔕' : '🔔';
-    b.title = muted ? 'Оповещения выключены — включить' : 'Оповещения включены — выключить';
-    b.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    const r = await fetch('/sn/' + b.dataset.sn + '/disable', {method: 'POST'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const now = document.getElementById('rf-now');
+    if (now) now.click(); else location.reload();
   } catch (err) {
     b.title = 'Не удалось переключить: ' + err.message;
-  } finally {
     b.disabled = false;
   }
 }, true);
