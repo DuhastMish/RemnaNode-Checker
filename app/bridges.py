@@ -2,7 +2,7 @@
 
 Синхронизируются вместе с нодами источника (sources.sync_source — кнопка «Синхронизировать» и плановая
 синхронизация; «Синхронизировать ноду» у моста — то же самое для его источника):
-  1. GET /api/hosts источника, из поля «Адрес» берутся домены (как на странице SNI: sni.normalize, IP пропускаются);
+  1. GET /api/hosts источника, из поля «Адрес» берутся домены (normalize, IP пропускаются);
   2. каждый домен резолвится (A-записи, как dig A);
   3. ни один IPv4 не совпал с адресами нод источника (основной адрес — домен тоже резолвится — и доп. IP) →
      домен — мост; совпал — это просто нода по домену, мостом не считается.
@@ -16,13 +16,61 @@ DNS не ответил — мост остаётся как был: если д
 
 import ipaddress
 import json
+import re
 import socket
 import time
 import urllib.error
+import urllib.parse
 
-from . import db, geoip, nodes, sni, sources
+from . import db, geoip, nodes, sources
 
 PREFIX = "bridge:"
+_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+
+
+def normalize(value):
+    """Значение из поля «Адрес» → (домен, None) или (None, причина). IP, wildcard, порт, схема, путь — не домен."""
+    v = str(value or "").strip().lower().rstrip(".")
+    if not v:
+        return None, "пусто"
+    if "*" in v:
+        return None, "wildcard"
+    if "://" in v or "/" in v or ":" in v:
+        return None, "не домен: схема, порт или путь"
+    try:
+        ipaddress.ip_address(v)
+        return None, "IP-адрес, не домен"
+    except ValueError:
+        pass
+    try:
+        v = v.encode("idna").decode("ascii")  # кириллица → punycode
+    except UnicodeError:
+        return None, "некорректный домен"
+    labels = v.split(".")
+    if len(v) > 253 or len(labels) < 2 or not all(_LABEL.match(x) for x in labels):
+        return None, "некорректный домен"
+    if labels[-1].isdigit():
+        return None, "некорректный домен"
+    if urllib.parse.urlsplit(f"https://{v}/").hostname != v:
+        return None, "некорректный домен"
+    return v, None
+
+
+def _split(raw):
+    """Несколько значений в поле — через запятую/пробел."""
+    return [p for p in re.split(r"[,\s]+", str(raw or "")) if p]
+
+
+def fetch_hosts(src):
+    """GET {url}/api/hosts источника Remnawave → список хостов (dict)."""
+    base = (src["url"] or "").rstrip("/")
+    if not base or not src["token"]:
+        raise RuntimeError("не заданы URL или токен")
+    data = sources._get_json(f"{base}/api/hosts", src["token"])
+    items = data.get("response") if isinstance(data, dict) else data
+    if isinstance(items, dict):
+        items = items.get("hosts")
+    return [h for h in items or [] if isinstance(h, dict)]
 
 
 def resolve_a(domain):
@@ -73,8 +121,8 @@ def address_domains(hosts):
     """Домен из поля «Адрес» → хосты с ним."""
     out: dict = {}
     for h in hosts:
-        for raw in sni._split(h.get("address")):
-            domain, _ = sni.normalize(raw)
+        for raw in _split(h.get("address")):
+            domain, _ = normalize(raw)
             if domain:
                 out.setdefault(domain, []).append(h)
     return out
@@ -86,7 +134,7 @@ def sync_source(src, now=None):
         return "", []
     now = now or int(time.time())
     try:
-        hosts = sni.fetch_hosts(src)
+        hosts = fetch_hosts(src)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             return "мосты не обновлены: у ключа нет прав на хосты", []
@@ -149,7 +197,6 @@ def sync_source(src, now=None):
                 db.x("DELETE FROM source_nodes WHERE id=?", (r["id"],))
                 nodes.recompute(r["node_id"])  # последняя нода цели — цель удаляется, инцидент закрывается
                 removed.append(domain)
-    sni.mark_bridges()
 
     msg = f"мостов: {len(want)}"
     if added:

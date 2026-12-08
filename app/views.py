@@ -94,7 +94,6 @@ templates.env.globals.update(
 
 def render(request, name, **ctx):
     ctx.setdefault("title", "nodecheck")
-    ctx.setdefault("sni_enabled", settings.get("sni_check_enabled"))
     ctx.update(request=request, mode=auth.mode(request), msg=request.query_params.get("msg"))
     return templates.TemplateResponse(request, name, ctx)
 

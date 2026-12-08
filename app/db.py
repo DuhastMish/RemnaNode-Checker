@@ -99,7 +99,6 @@ CREATE TABLE IF NOT EXISTS results (
     stale           INTEGER NOT NULL DEFAULT 0 -- 1: по устаревшей ревизии, в состоянии не учтён
 );
 CREATE INDEX IF NOT EXISTS idx_results_node ON results(node_id, id);
--- полоса истории на карточках: результаты цели за последние BARS интервалов (без него — вся история за retention_days)
 CREATE INDEX IF NOT EXISTS idx_results_node_ts ON results(node_id, ts);
 CREATE INDEX IF NOT EXISTS idx_results_job ON results(job_id);
 
@@ -182,40 +181,6 @@ CREATE TABLE IF NOT EXISTS job_checkers (
     PRIMARY KEY (job_id, checker_id)
 );
 
--- SNI-домены хостов Remnawave (sni.py): проверка GET https://домен/ → 200, без инцидентов и алертов
-CREATE TABLE IF NOT EXISTS sni_domains (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    domain      TEXT NOT NULL UNIQUE,         -- нормализован: нижний регистр, punycode
-    is_active   INTEGER NOT NULL DEFAULT 1,   -- 0: все хосты с этим SNI отключены
-    hosts       TEXT NOT NULL DEFAULT '[]',   -- JSON [{source_id, source, remark, disabled}]
-    bridge      INTEGER NOT NULL DEFAULT 0,   -- 1: домен — мост (есть нода-мост), по HTTP не проверяется
-    created_at  INTEGER NOT NULL,
-    updated_at  INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sni_checker_state (
-    sni_id       INTEGER NOT NULL,
-    checker_id   TEXT NOT NULL,
-    last_state   TEXT,                        -- green | red
-    last_status  TEXT DEFAULT '',             -- HTTP 200, TIMEOUT, TLS …
-    fail_streak  INTEGER NOT NULL DEFAULT 0,
-    seen_ok      INTEGER NOT NULL DEFAULT 0,  -- чекер хоть раз получил 200
-    last_ts      INTEGER,
-    PRIMARY KEY (sni_id, checker_id)
-);
-CREATE TABLE IF NOT EXISTS sni_results (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    result_uid   TEXT UNIQUE,
-    sni_id       INTEGER NOT NULL,
-    checker_id   TEXT NOT NULL,
-    ts           INTEGER NOT NULL,
-    http_status  INTEGER,
-    status       TEXT,
-    latency_ms   INTEGER,
-    state        TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_sni_results ON sni_results(sni_id, ts);
-CREATE INDEX IF NOT EXISTS idx_sni_results_ts ON sni_results(ts);
-
 CREATE TABLE IF NOT EXISTS kv (
     key    TEXT PRIMARY KEY,
     value  TEXT
@@ -295,7 +260,6 @@ def init():
         ("traffic_samples", "iface", "TEXT"),
         ("traffic_state", "iface", "TEXT"),
         ("traffic_state", "iface_list", "TEXT"),
-        ("sni_domains", "bridge", "INTEGER NOT NULL DEFAULT 0"),
         ("source_nodes", "bridge", "INTEGER NOT NULL DEFAULT 0"),
         ("source_nodes", "resolved", "TEXT NOT NULL DEFAULT '[]'"),
         ("source_nodes", "resolved_at", "INTEGER"),
@@ -303,6 +267,11 @@ def init():
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
     c.execute("CREATE INDEX IF NOT EXISTS idx_nodes_parent ON nodes(parent_id)")
+    # проверка SNI-доменов убрана: её таблицы, ревизия и настройки больше не нужны
+    for table in ("sni_results", "sni_checker_state", "sni_domains"):
+        c.execute(f"DROP TABLE IF EXISTS {table}")
+    c.execute("DELETE FROM kv WHERE key='sni_revision'")
+    c.execute("DELETE FROM settings WHERE key IN ('sni_check_enabled', 'sni_timeout_sec')")
     cols = {r[1] for r in c.execute("PRAGMA table_info(sources)")}
     if "alert_url" not in cols:
         # раньше вебхук был один на всю панель (настройки alert_webhook_*) — переносим его во все источники,

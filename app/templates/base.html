@@ -148,7 +148,6 @@ a.scard:hover{border-color:#3a4150;background:#1d2129}
   {% if mode == 'admin' %}
     <a href="/" class="{{ 'active' if title == 'Главная' }}">Главная</a>
     <a href="/nodes" class="{{ 'active' if title == 'Ноды' }}">Ноды</a>
-    <a href="/sni" class="{{ 'active' if title == 'SNI' }}">SNI</a>
     <a href="/checkers" class="{{ 'active' if title == 'Чекеры' }}">Чекеры</a>
     <a href="/sources" class="{{ 'active' if title == 'Источники' }}">Источники</a>
     <a href="/settings" class="{{ 'active' if title == 'Настройки' }}">Настройки</a>
@@ -156,7 +155,6 @@ a.scard:hover{border-color:#3a4150;background:#1d2129}
   {% else %}
     <a href="/" class="{{ 'active' if title == 'Статус' }}">Статус</a>
     <a href="/check" class="{{ 'active' if title == 'Проверить' }}">Проверить</a>
-    {% if sni_enabled %}<a href="/sni" class="{{ 'active' if title == 'SNI' }}">SNI</a>{% endif %}
   {% endif %}
   </nav>
   <span class="right">
