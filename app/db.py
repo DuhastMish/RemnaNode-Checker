@@ -181,6 +181,22 @@ CREATE TABLE IF NOT EXISTS job_checkers (
     PRIMARY KEY (job_id, checker_id)
 );
 
+-- время жизни адресов нод (addresses.py): одна запись на адрес ноды источника, у текущего ended_at пусто
+CREATE TABLE IF NOT EXISTS address_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    sn_id       INTEGER NOT NULL,             -- source_nodes.id
+    source_id   INTEGER NOT NULL,
+    name        TEXT,                         -- имя ноды в источнике
+    address     TEXT NOT NULL,
+    country     TEXT DEFAULT '',              -- страна адреса: GeoIP по IP, для домена — страна ноды из источника
+    started_at  INTEGER NOT NULL,
+    ended_at    INTEGER,                      -- NULL: адрес текущий
+    end_reason  TEXT,                         -- replaced | removed
+    approx      INTEGER NOT NULL DEFAULT 0    -- 1: начало раньше, чем есть данные, — время жизни «не меньше»
+);
+CREATE INDEX IF NOT EXISTS idx_addr_hist_sn ON address_history(sn_id, ended_at);
+CREATE INDEX IF NOT EXISTS idx_addr_hist_ended ON address_history(ended_at);
+
 CREATE TABLE IF NOT EXISTS kv (
     key    TEXT PRIMARY KEY,
     value  TEXT
@@ -263,6 +279,7 @@ def init():
         ("source_nodes", "bridge", "INTEGER NOT NULL DEFAULT 0"),
         ("source_nodes", "resolved", "TEXT NOT NULL DEFAULT '[]'"),
         ("source_nodes", "resolved_at", "INTEGER"),
+        ("address_history", "country", "TEXT DEFAULT ''"),
     ):
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")

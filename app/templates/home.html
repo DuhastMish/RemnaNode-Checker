@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set live = 30 %}{# автообновление: период «Авто», с #}
-{% from "_nodes.html" import pulse, alerts_block, stats_block %}
+{% from "_nodes.html" import pulse, stats_block %}
 {% block content %}
 
 {% if not cards %}
@@ -38,6 +38,29 @@
 <h2 class="section">Все системы <span class="muted sync">связанные ноды считаются один раз</span></h2>
 {{ stats_block(stats, checkers) }}
 
-{{ alerts_block(alerts) }}
+<section class="card" id="lifetimes">
+  <h2 class="section" style="margin:0 0 8px">Время жизни адресов
+    <span class="muted sync">последние {{ changes|length or 20 }} смен{% if avg_life[0] is not none %} · среднее за 30 дн:
+      <b style="color:var(--text)">{{ avg_life[0]|lifetime }}</b> ({{ avg_life[1] }}){% endif %}</span></h2>
+  {% if changes %}
+  <div class="tscroll"><table>
+    <tr><th>Источник</th><th>Нода</th><th>IP</th><th>Время жизни</th><th>Сменился</th></tr>
+    {% for h in changes %}
+    <tr>
+      <td>{{ h.source }}</td>
+      <td>{{ h.name or '—' }}</td>
+      <td>{% if h.country %}<span class="flag" title="{{ h.country }}">{{ h.country|flag }}</span>{% endif %}<code>{{ h.address }}</code></td>
+      <td title="{{ h.started_at|dt }} — {{ h.ended_at|dt }}{% if h.approx %} (начало раньше, чем есть история проверок){% endif %}">
+        <b>{{ '≥ ' if h.approx }}{{ h.lifetime|lifetime }}</b></td>
+      <td class="muted"><span title="{{ h.ended_at|dt }}">{{ h.ended_at|ago }}</span>
+        {%- if h.end_reason == 'removed' %} · нода удалена{% elif h.next_address %} · → <code>{{ h.next_address }}</code>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted" style="margin:0">Смен адресов пока не было. Журнал ведёт синхронизация источников: адрес ноды
+    сменился или нода удалена — здесь появится, сколько прожил прежний адрес.</p>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

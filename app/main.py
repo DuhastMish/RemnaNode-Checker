@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (
+    addresses,
     auth,
     db,
     egress,
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"wg genkey недоступен: {e}", flush=True)
     threading.Thread(target=tunnel.start_if_configured, daemon=True).start()
+    threading.Thread(target=addresses.backfill, daemon=True).start()  # разово: журнал адресов по истории проверок
     egress.ensure()
     scheduler.setup()
     yield

@@ -6,7 +6,7 @@ import json
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import auth, db, geoip, jobs, nodes, routes_status, settings, sources, state, traffic, views
+from . import addresses, auth, db, geoip, jobs, nodes, routes_status, settings, sources, state, traffic, views
 
 router = APIRouter()
 
@@ -65,7 +65,8 @@ def index(request: Request):
         types=sources.TYPES,
         stats=views.stats(list(seen.values())),
         checkers=views.checker_stats(),
-        alerts=views.active_alerts(),
+        changes=addresses.recent(20),
+        avg_life=addresses.average(30),
         title="Главная",
     )
 

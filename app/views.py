@@ -6,7 +6,7 @@ import time
 
 from fastapi.templating import Jinja2Templates
 
-from . import auth, checkers, db, nodes, settings, state, traffic
+from . import addresses, auth, checkers, db, nodes, settings, state, traffic
 
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 
@@ -86,7 +86,9 @@ def human_bytes(n):
     return f"{n:.1f} ТБ"
 
 
-templates.env.filters.update(ago=ago, until=until, dt=dt, hbytes=human_bytes, duration=duration, flag=flag)
+templates.env.filters.update(
+    ago=ago, until=until, dt=dt, hbytes=human_bytes, duration=duration, flag=flag, lifetime=addresses.fmt
+)
 templates.env.globals.update(
     COLORS=COLORS, COLOR_LABEL=COLOR_LABEL, nodes_url=lambda source_id=None: nodes_url(source_id)
 )

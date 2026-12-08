@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import db, jobs, nodes
+from . import addresses, db, jobs, nodes
 
 TYPES = {"remnawave": "Remnawave", "open60": "Open60"}
 
@@ -136,6 +136,7 @@ def _upsert(source_id, item, now):
     row = db.q1(
         "SELECT id, node_id FROM source_nodes WHERE source_id=? AND external_id=?", (source_id, item["external_id"])
     )
+    track = not item["external_id"].startswith("bridge:")  # мосты — домены, их время жизни не считаем
     if row:
         db.x(
             "UPDATE source_nodes SET name=?, address=?, flags=?, country=?, fresh_port=?, is_active=?, ips=?, "
@@ -152,6 +153,8 @@ def _upsert(source_id, item, now):
                 row["id"],
             ),
         )
+        if track:
+            addresses.track(row["id"], source_id, item["name"], item["address"], now, country=item.get("country", ""))
         return row["node_id"]
     node_id = nodes.create_target(now)
     db.x(
@@ -171,6 +174,11 @@ def _upsert(source_id, item, now):
             now,
         ),
     )
+    if track:
+        sn_id = db.q1(
+            "SELECT id FROM source_nodes WHERE source_id=? AND external_id=?", (source_id, item["external_id"])
+        )["id"]
+        addresses.track(sn_id, source_id, item["name"], item["address"], now, new=True, country=item.get("country", ""))
     return node_id
 
 
@@ -206,6 +214,7 @@ def sync_source(source_id):
         for r in db.q("SELECT id, node_id, external_id FROM source_nodes WHERE source_id=? AND bridge=0", (source_id,)):
             if r["external_id"] not in seen:
                 db.x("DELETE FROM source_nodes WHERE id=?", (r["id"],))
+                addresses.close(r["id"], now)
                 touched.add(r["node_id"])
         for node_id in touched:
             res = nodes.recompute(node_id)
@@ -244,6 +253,7 @@ def sync_node(source_node_id):
     except NotFound:
         with nodes.lock:
             db.x("DELETE FROM source_nodes WHERE id=?", (source_node_id,))
+            addresses.close(source_node_id)
             nodes.recompute(sn["node_id"])
         return True, "нода удалена в источнике — убрана из списка", [sn["node_id"]]
     except urllib.error.HTTPError as e:
@@ -347,6 +357,7 @@ def delete(source_id):
         ids = [r["node_id"] for r in db.q("SELECT DISTINCT node_id FROM source_nodes WHERE source_id=?", (source_id,))]
         db.x("DELETE FROM source_nodes WHERE source_id=?", (source_id,))
         db.x("DELETE FROM sources WHERE id=?", (source_id,))
+        addresses.forget_source(source_id)
         for node_id in ids:
             nodes.recompute(node_id)
 
