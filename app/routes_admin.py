@@ -1,12 +1,13 @@
 """Логин, admin-режим: плитки по источникам, карточка ноды и связывание, задания, терминал.
 `/` и `/check` диспетчеризуются по режиму."""
 
+import ipaddress
 import json
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import addresses, auth, db, geoip, jobs, nodes, routes_status, settings, sources, state, traffic, views
+from . import addresses, auth, bridges, db, geoip, jobs, nodes, routes_status, settings, sources, state, traffic, views
 
 router = APIRouter()
 
@@ -142,7 +143,7 @@ def check_post(request: Request, source_id: str = Form(""), node_id: str = Form(
     job_id = jobs.create(targets, "admin")
     if not job_id:
         return RedirectResponse("/?msg=Нет нод для проверки", status_code=303)
-    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+    return RedirectResponse(f"/checks?job={job_id}", status_code=303)
 
 
 def _nodes_msg(source_id, msg):
@@ -314,10 +315,47 @@ def sn_primary(request: Request, sn_id: int):
 @router.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: int):
     auth.require_admin(request)
-    j = jobs.get(job_id)
-    if not j:
-        return RedirectResponse("/?msg=Задание не найдено", status_code=303)
-    return views.render(request, "job.html", job=j, title=f"Проверка #{job_id}")
+    return RedirectResponse(f"/checks?job={job_id}", status_code=303)  # всё про ручные проверки — на одной вкладке
+
+
+@router.get("/checks")
+def checks_page(request: Request, job: int = 0):
+    """«Ручные проверки»: поле проверки домена/IP, выбранное задание (живой прогресс) и история ручных заданий."""
+    auth.require_admin(request)
+    j = jobs.get(job) if job else None
+    resolved = {}
+    if j:
+        # домен: на какие IP указывает A-запись (DNS панели; чекер резолвит у себя сам) — не больше 3 доменов
+        domains = [t["address"] for t in j["targets"] if not t.get("node_id") and not _is_ip(t["address"])][:3]
+        resolved = {d: bridges.resolve_a(d) for d in domains}
+    return views.render(
+        request,
+        "checks.html",
+        job=j,
+        resolved=resolved,
+        history=jobs.history(100),
+        labels=jobs.REQUESTED_LABEL,
+        title="Ручные проверки",
+    )
+
+
+@router.post("/checks")
+def checks_post(request: Request, target: str = Form("")):
+    """Поле «Проверить адрес» на главной и на «Ручных проверках»: домен (A-запись резолвит чекер) или IP[:порт]."""
+    auth.require_admin(request)
+    t = jobs.target_from_text(target)
+    if not t:
+        return RedirectResponse("/checks?msg=Введи домен или IP, можно с портом: 1.2.3.4:443", status_code=303)
+    job_id = jobs.create([t], "admin")
+    return RedirectResponse(f"/checks?job={job_id}", status_code=303)
+
+
+def _is_ip(value):
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
 
 
 @router.get("/jobs/{job_id}/json")

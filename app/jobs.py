@@ -180,3 +180,24 @@ def results(job_id):
             (job_id,),
         )
     ]
+
+
+MANUAL = ("admin", "status")  # ручные задания; sync — внеочередные после синхронизации, их в истории нет
+REQUESTED_LABEL = {"admin": "панель", "status": "status-страница", "sync": "синхронизация"}
+
+
+def history(limit=100):
+    """Последние ручные задания для вкладки «Ручные проверки»: цели и итог по цветам (как в summary)."""
+    out = []
+    for j in db.q(
+        "SELECT * FROM jobs WHERE requested_by IN (?, ?) ORDER BY id DESC LIMIT ?",
+        (*MANUAL, limit),
+    ):
+        j = dict(j)
+        j["targets"] = json.loads(j["targets"])
+        rows = summary(j)
+        j["colors"] = {c: sum(1 for r in rows if r["color"] == c) for c in ("green", "yellow", "orange", "red", "grey")}
+        j["single"] = rows[0] if len(rows) == 1 else None
+        j.update(progress(j["id"]))
+        out.append(j)
+    return out

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_nodes.html" import check_form %}
+{% block content %}
+
+{{ check_form(job.targets[0].address ~ (':' ~ job.targets[0].port if job.targets[0].port and not job.targets[0].node_id else '') if job and job.targets|length == 1 else '') }}
+
+{% if job %}
+<div class="card" id="job">
+  <h2>Проверка #{{ job.id }} <span class="muted" id="st">{{ 'готово' if job.status == 'done' else 'ждём чекеры…' }}</span></h2>
+  <div class="muted">{{ job.created_at|dt }} · {{ labels.get(job.requested_by, job.requested_by) }} · целей: {{ job.targets|length }}
+    · <span id="prog"></span></div>
+  {% for d, ips in resolved.items() %}
+  <div class="muted">{{ d }} → A: {% if ips %}{% for ip in ips %}<code>{{ ip }}</code>{{ ', ' if not loop.last }}{% endfor %}
+    {% else %}<span class="bad">не резолвится</span>{% endif %} <span title="DNS панели; чекер резолвит домен у себя сам">(DNS панели)</span></div>
+  {% endfor %}
+  <table id="tbl" style="margin-top:10px">
+    <tr><th></th><th>Адрес</th><th>Итог</th><th>Видят чекеров</th><th>SSH</th><th>Прокси</th><th>Задержка</th></tr>
+  </table>
+  <p class="muted" style="margin-bottom:0">Итог по всем чекерам: зелёный — видят все, оранжевый — часть, красный — никто.
+    Результаты по нодам учитываются в их состоянии так же, как плановые.</p>
+</div>
+<script>
+(function(){
+const id = {{ job.id }};
+const L = {{ COLOR_LABEL|tojson }};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function tick(){
+  const r = await fetch('/jobs/'+id+'/json'); if(!r.ok) return;
+  const j = await r.json();
+  document.getElementById('st').textContent = j.status === 'done' ? 'готово' : 'ждём чекеры…';
+  document.getElementById('prog').textContent = j.checkers_total
+    ? 'ответили чекеров: '+j.checkers_done+' из '+j.checkers_total : 'нет online-чекеров';
+  const t = document.getElementById('tbl');
+  while(t.rows.length>1) t.deleteRow(1);
+  for(const x of j.targets){
+    const tr = t.insertRow();
+    const addr = '<code>'+esc(x.address)+(x.port ? ':'+esc(x.port) : '')+'</code>';
+    tr.innerHTML = '<td><span class="dot '+esc(x.color)+'"></span></td>'
+      + '<td>'+(x.node_id ? '<a href="/node/'+esc(x.node_id)+'">'+addr+'</a>' : addr)+'</td>'
+      + '<td>'+esc(L[x.color]||x.color)+'</td>'
+      + '<td>'+(x.answered ? x.seen_by+' из '+x.answered : '—')+'</td>'
+      + '<td>'+esc(x.ssh_status||'—')+'</td><td>'+esc(x.proxy_status||'—')+'</td>'
+      + '<td>'+(x.latency_ms==null?'—':x.latency_ms+' мс')+'</td>';
+  }
+  if(j.status!=='done') setTimeout(tick, 2000);
+  else if(document.getElementById('h{{ job.id }}') && !document.getElementById('job').dataset.reloaded){
+    // задание завершилось — обновить его строку в истории
+    document.getElementById('job').dataset.reloaded = 1;
+    const fresh = await fetch(location.href).then(r => r.text()).catch(() => null);
+    const row = fresh && new DOMParser().parseFromString(fresh, 'text/html').getElementById('h{{ job.id }}');
+    if(row) document.getElementById('h{{ job.id }}').replaceWith(row);
+  }
+}
+tick();
+})();
+</script>
+{% endif %}
+
+<div class="card">
+  <h2>История ручных проверок <span class="muted" style="font-size:13px;font-weight:400">последние {{ history|length }} · задания хранятся 7 дней</span></h2>
+  {% if history %}
+  <div class="tscroll"><table>
+    <tr><th>#</th><th>Когда</th><th>Что проверяли</th><th>Итог</th><th>Чекеры</th><th>Откуда</th></tr>
+    {% for h in history %}{% set c = h.colors %}
+    <tr id="h{{ h.id }}" class="{{ 'sel' if job and job.id == h.id }}">
+      <td><a href="/checks?job={{ h.id }}">#{{ h.id }}</a></td>
+      <td><span title="{{ h.created_at|dt }}">{{ h.created_at|ago }}</span></td>
+      <td>{% for t in h.targets[:3] %}<code>{{ t.address }}{{ ':' ~ t.port if t.port and not t.node_id }}</code>{{ ', ' if not loop.last }}{% endfor %}
+        {%- if h.targets|length > 3 %} <span class="muted">и ещё {{ h.targets|length - 3 }}</span>{% endif %}</td>
+      <td>
+        {%- if h.status != 'done' %}<span class="muted">идёт…</span>
+        {%- elif h.single %}<span class="dot {{ h.single.color }}"></span>{{ COLOR_LABEL.get(h.single.color, h.single.color) }}
+          {%- if h.single.answered %} <span class="muted">· {{ h.single.seen_by }} из {{ h.single.answered }}</span>{% endif %}
+        {%- else %}{% for col in ('green', 'yellow', 'orange', 'red', 'grey') %}{% if c[col] %}<span class="dot {{ col }}"></span>{{ c[col] }} {% endif %}{% endfor %}
+        {%- endif %}</td>
+      <td class="muted">{{ h.checkers_done }}/{{ h.checkers_total }}</td>
+      <td class="muted">{{ labels.get(h.requested_by, h.requested_by) }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted" style="margin:0">Ручных проверок пока не было.</p>
+  {% endif %}
+</div>
+{% endblock %}

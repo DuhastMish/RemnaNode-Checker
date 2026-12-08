@@ -159,3 +159,15 @@
 })();
 </script>
 {% endmacro %}
+
+{# Поле «Проверить адрес»: домен (A-запись резолвит чекер) или IP, можно с портом → задание и вкладка «Ручные проверки» #}
+{% macro check_form(value='') %}
+<form method="post" action="/checks" class="checkform card">
+  <label for="ck-target"><b>Проверить адрес</b> <span class="muted">домен (по A-записи) или IP, можно с портом прокси</span></label>
+  <div class="row2">
+    <input type="text" id="ck-target" name="target" value="{{ value }}" placeholder="node.example.com или 1.2.3.4:3128"
+           required autocomplete="off" spellcheck="false">
+    <button type="submit">Проверить</button>
+  </div>
+</form>
+{% endmacro %}

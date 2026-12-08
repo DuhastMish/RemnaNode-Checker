@@ -179,7 +179,7 @@
       <td>{{ h.ssh_status }}</td>
       <td>{{ h.proxy_status or '—' }}</td>
       <td>{% if h.latency_ms is not none %}{{ h.latency_ms }} мс{% else %}—{% endif %}</td>
-      <td>{% if h.job_id %}<a href="/jobs/{{ h.job_id }}">#{{ h.job_id }}</a>{% else %}<span class="muted">план</span>{% endif %}</td>
+      <td>{% if h.job_id %}<a href="/checks?job={{ h.job_id }}">#{{ h.job_id }}</a>{% else %}<span class="muted">план</span>{% endif %}</td>
     </tr>
     {% else %}
     <tr><td colspan="8" class="muted">Проверок ещё не было</td></tr>

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% set live = 30 %}{# автообновление: период «Авто», с #}
-{% from "_nodes.html" import pulse, stats_block %}
+{% from "_nodes.html" import pulse, stats_block, check_form %}
 {% block content %}
+{{ check_form() }}
 
 {% if not cards %}
 <p class="muted">Источников пока нет. Добавь панель Remnawave или Open60 на странице <a href="/sources">Источники</a>.</p>
