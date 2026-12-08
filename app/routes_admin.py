@@ -50,6 +50,45 @@ def index(request: Request):
     if auth.mode(request) == "status":
         return routes_status.index(request)
     auth.require_admin(request)
+    if "source" in request.query_params:  # старые ссылки /?source=N — на вкладку «Ноды»
+        return RedirectResponse(f"/nodes?{request.url.query}", status_code=303)
+    all_rows = views.nodes_with_state()  # один запрос на все источники, история — один раз
+    seen = {r["node_id"]: r for r in all_rows}  # связанная нода в общем итоге — один раз
+    cards = [
+        _source_card(n, s, [r for r in all_rows if r["source_id"] == s["id"]])
+        for n, s in enumerate(sources.all_sources(), 1)
+    ]
+    return views.render(
+        request,
+        "home.html",
+        cards=cards,
+        types=sources.TYPES,
+        stats=views.stats(list(seen.values())),
+        checkers=views.checker_stats(),
+        alerts=views.active_alerts(),
+        title="Главная",
+    )
+
+
+def _source_card(num, source, rows):
+    """Плитка источника на главной: активные ноды по цвету, неактивные отдельно, цвет плитки — худший."""
+    active = [r for r in rows if r["view"] != "inactive"]
+    health = {c: sum(1 for r in active if r["color"] == c) for c in views.COLORS}
+    color = next((c for c in ("red", "orange", "green") if health[c]), "grey")
+    return {
+        "num": num,
+        "source": source,
+        "health": health,
+        "active": len(active),
+        "inactive": len(rows) - len(active),
+        "bridges": sum(1 for r in rows if r["bridge"]),
+        "color": color,
+    }
+
+
+@router.get("/nodes")
+def nodes_page(request: Request):
+    auth.require_admin(request)
     tabs = views.tabs()
     source_id = views.current_tab(request, tabs)
     rows = views.nodes_with_state(source_id) if source_id is not None else []
@@ -82,7 +121,8 @@ def check_post(request: Request, source_id: str = Form(""), node_id: str = Form(
     if target.strip():
         t = jobs.target_from_text(target)
         if not t:
-            return RedirectResponse(f"/?source={source_id}&msg=Введи домен, IP или IP:порт", status_code=303)
+            sid = int(source_id) if source_id.isdigit() else None
+            return RedirectResponse(_nodes_msg(sid, "Введи домен, IP или IP:порт"), status_code=303)
         targets = [t]
     elif node_id:
         targets = _with_extras([node_id])
@@ -102,6 +142,12 @@ def check_post(request: Request, source_id: str = Form(""), node_id: str = Form(
     if not job_id:
         return RedirectResponse("/?msg=Нет нод для проверки", status_code=303)
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+def _nodes_msg(source_id, msg):
+    """Вкладка «Ноды» источника с сообщением."""
+    url = views.nodes_url(source_id)
+    return f"{url}{'&' if '?' in url else '?'}msg={msg}"
 
 
 def _with_extras(node_ids):
@@ -129,7 +175,7 @@ def sync(request: Request, source_id: int = Form(...)):
     auth.require_admin(request)
     ok, msg, _changed = sources.sync_source(source_id)
     return RedirectResponse(
-        f"/?source={source_id}&msg=Синхронизация: {msg if ok else 'ошибка — ' + msg}", status_code=303
+        _nodes_msg(source_id, f"Синхронизация: {msg if ok else 'ошибка — ' + msg}"), status_code=303
     )
 
 

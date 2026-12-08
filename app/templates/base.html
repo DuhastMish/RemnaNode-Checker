@@ -124,6 +124,18 @@ a.ncard:hover{border-color:#3a4150}
 .tlegend{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:6px;flex-wrap:wrap}
 .tlegend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:4px}
 .tlegend i.l{background:var(--accent)}.tlegend i.u{border-top:1px dashed var(--muted)}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:22px}
+.scard{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--border);border-left:4px solid var(--grey);border-radius:10px;padding:14px 16px;color:var(--text)}
+.scard.green{border-left-color:var(--green)}.scard.orange{border-left-color:var(--orange)}.scard.red{border-left-color:var(--red)}
+a.scard:hover{border-color:#3a4150;background:#1d2129}
+.scard .top{display:flex;align-items:center;gap:10px;min-width:0}
+.scard .name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scard .num{margin-left:auto;font-size:12px;border:1px solid var(--border);border-radius:6px;padding:0 7px}
+.scard .counts{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.scard .counts b{font-size:20px;font-weight:500;margin-right:3px}.scard .counts .warn{color:var(--orange)}
+.scard .sub{font-size:12px}
+.hbar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden}
+.hbar i{display:block;background:var(--grey)}.hbar i.green{background:var(--green)}.hbar i.orange{background:var(--orange)}.hbar i.red{background:var(--red)}
 .legend i{display:inline-block;width:8px;height:12px;margin:0 4px 0 10px;vertical-align:middle}
 @media (max-width:700px){.ngrid{grid-template-columns:1fr}.toolbar form.inline{width:100%}.toolbar form.inline input{flex:1}
 .seg{width:100%}.seg button{flex:1;padding:5px 4px}}
@@ -134,7 +146,8 @@ a.ncard:hover{border-color:#3a4150}
   <a class="brand" href="/">nodecheck</a>
   <nav>
   {% if mode == 'admin' %}
-    <a href="/" class="{{ 'active' if title == 'Ноды' }}">Ноды</a>
+    <a href="/" class="{{ 'active' if title == 'Главная' }}">Главная</a>
+    <a href="/nodes" class="{{ 'active' if title == 'Ноды' }}">Ноды</a>
     <a href="/sni" class="{{ 'active' if title == 'SNI' }}">SNI</a>
     <a href="/checkers" class="{{ 'active' if title == 'Чекеры' }}">Чекеры</a>
     <a href="/sources" class="{{ 'active' if title == 'Источники' }}">Источники</a>

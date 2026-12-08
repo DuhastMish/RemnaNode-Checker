@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% set live = 30 %}{# автообновление: период «Авто», с #}
+{% from "_nodes.html" import pulse, alerts_block, stats_block %}
+{% block content %}
+
+{% if not cards %}
+<p class="muted">Источников пока нет. Добавь панель Remnawave или Open60 на странице <a href="/sources">Источники</a>.</p>
+{% else %}
+
+<h2 class="section">Источники</h2>
+<div class="sgrid">
+{% for c in cards %}{% set h = c.health %}
+  <a class="scard {{ c.color }}" id="src{{ c.num }}" href="/nodes?source={{ c.num }}" title="Ноды источника «{{ c.source.name }}»">
+    <div class="top">
+      {{ pulse(c.color) }}
+      <span class="name">{{ c.source.name }}</span>
+      <span class="badge">{{ types.get(c.source.type, c.source.type) }}</span>
+      <span class="num muted">{{ c.num }}</span>
+    </div>
+    <div class="counts">
+      <span><b class="ok">{{ h.green }}</b> работают</span>
+      {% if h.orange %}<span><b class="warn">{{ h.orange }}</b> частично</span>{% endif %}
+      <span><b class="{{ 'bad' if h.red else 'muted' }}">{{ h.red }}</b> упали</span>
+      {% if h.grey %}<span><b class="muted">{{ h.grey }}</b> нет данных</span>{% endif %}
+    </div>
+    <div class="hbar" title="активных нод: {{ c.active }}">
+      {% if c.active %}{% for col in ('green', 'orange', 'red', 'grey') %}{% if h[col] %}<i class="{{ col }}" style="flex:{{ h[col] }}"></i>{% endif %}{% endfor %}
+      {% else %}<i class="grey" style="flex:1"></i>{% endif %}
+    </div>
+    <div class="sub muted">
+      {{ c.active + c.inactive }} нод{% if c.bridges %} · мостов {{ c.bridges }}{% endif %}{% if c.inactive %} · неактивных {{ c.inactive }}{% endif %}
+      · синхр. <span class="{{ 'bad' if c.source.last_sync_ok == 0 }}" title="{{ c.source.last_sync_msg }}">{{ c.source.last_sync_at|ago }}</span>
+    </div>
+  </a>
+{% endfor %}
+</div>
+
+<h2 class="section">Все системы <span class="muted sync">связанные ноды считаются один раз</span></h2>
+{{ stats_block(stats, checkers) }}
+
+{{ alerts_block(alerts) }}
+{% endif %}
+{% endblock %}

@@ -29,7 +29,7 @@
     {%- elif not node.is_active %} — ноду можно вернуть в работу {{ 'на любом' if many else 'на нём' }}.{% endif %}</p>{% endif %}
   <div class="actions">
     <form method="post" action="/check"><input type="hidden" name="node_id" value="{{ node.id }}"><button type="submit">Проверить сейчас{% if addresses and addresses.extras %} — все адреса ({{ 1 + addresses.extras|length }}){% endif %}</button></form>
-    <a class="btn secondary" href="/?source={{ linked[0].source_id if linked else '' }}">← к списку</a>
+    <a class="btn secondary" href="{{ nodes_url(linked[0].source_id if linked else None) }}">← к списку</a>
   </div>
 </div>
 

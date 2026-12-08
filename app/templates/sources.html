@@ -28,7 +28,7 @@
       <button type="submit" class="secondary" formaction="/sources/{{ s.id }}/telegram/test">Тест Telegram</button>
       <button type="submit" class="secondary" formaction="/sources/{{ s.id }}/test">Проверить подключение</button>
       <button type="submit" class="secondary" formaction="/sources/{{ s.id }}/sync">Синхронизировать все</button>
-      <a class="btn secondary" href="/?source={{ s.id }}">Открыть вкладку</a>
+      <a class="btn secondary" href="{{ nodes_url(s.id) }}">Открыть вкладку</a>
       <button type="submit" class="danger" formaction="/sources/{{ s.id }}/delete" onclick="return confirm('Удалить источник «{{ s.name }}» и все его ноды?')">Удалить</button>
     </div>
   </form>

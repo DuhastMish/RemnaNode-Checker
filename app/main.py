@@ -3,6 +3,7 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -40,6 +41,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="nodecheck", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+# страницы с плитками — сотни КБ HTML, сжимаются в ~10 раз; агент (urllib) gzip не просит и получает как раньше
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.exception_handler(auth.AuthRequired)

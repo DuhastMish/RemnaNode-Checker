@@ -77,7 +77,8 @@ def check_post(request: Request, target: str):
     # свежий результат ручной проверки — отдаём его, новую не запускаем
     cache = settings.get("status_cache_sec")
     last = db.q1(
-        "SELECT job_id, ts FROM results WHERE target_address=? AND job_id IS NOT NULL " "ORDER BY id DESC LIMIT 1",
+        # по индексу job_id: только результаты ручных заданий, а не вся история плановых проверок
+        "SELECT job_id, ts FROM results WHERE job_id IS NOT NULL AND target_address=? ORDER BY job_id DESC LIMIT 1",
         (t["address"],),
     )
     if last and time.time() - last["ts"] < cache:

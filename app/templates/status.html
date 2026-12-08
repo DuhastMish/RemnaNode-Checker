@@ -4,7 +4,7 @@
 {% block content %}
 <div class="tabs">
   {% for t in tabs %}
-  <a href="/?source={{ t.key }}" class="{{ 'active' if t.key == source_id }}">
+  <a href="/?source={{ t.key }}" class="{{ 'active' if t.id == source_id }}">
     {{ t.label }} <span class="muted">{{ t.counts.total }}</span>
     {% if t.counts.orange or t.counts.red %}<span class="dot red"></span>{{ t.counts.orange + t.counts.red }}{% endif %}
   </a>

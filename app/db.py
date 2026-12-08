@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS results (
     stale           INTEGER NOT NULL DEFAULT 0 -- 1: по устаревшей ревизии, в состоянии не учтён
 );
 CREATE INDEX IF NOT EXISTS idx_results_node ON results(node_id, id);
+-- полоса истории на карточках: результаты цели за последние BARS интервалов (без него — вся история за retention_days)
+CREATE INDEX IF NOT EXISTS idx_results_node_ts ON results(node_id, ts);
 CREATE INDEX IF NOT EXISTS idx_results_job ON results(job_id);
 
 -- состояние ноды глазами одного чекера
@@ -212,6 +214,7 @@ CREATE TABLE IF NOT EXISTS sni_results (
     state        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sni_results ON sni_results(sni_id, ts);
+CREATE INDEX IF NOT EXISTS idx_sni_results_ts ON sni_results(ts);
 
 CREATE TABLE IF NOT EXISTS kv (
     key    TEXT PRIMARY KEY,

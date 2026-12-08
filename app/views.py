@@ -87,7 +87,9 @@ def human_bytes(n):
 
 
 templates.env.filters.update(ago=ago, until=until, dt=dt, hbytes=human_bytes, duration=duration, flag=flag)
-templates.env.globals.update(COLORS=COLORS, COLOR_LABEL=COLOR_LABEL)
+templates.env.globals.update(
+    COLORS=COLORS, COLOR_LABEL=COLOR_LABEL, nodes_url=lambda source_id=None: nodes_url(source_id)
+)
 
 
 def render(request, name, **ctx):
@@ -411,20 +413,38 @@ def counts(rows):
     return c
 
 
+def source_ids():
+    """id источников по порядку: номер вкладки в ?source= — позиция в этом списке с 1, а не id в БД."""
+    return [r["id"] for r in db.q("SELECT id FROM sources ORDER BY id")]
+
+
+def nodes_url(source_id=None):
+    """Ссылка на вкладку «Ноды» источника (по номеру); без источника или неизвестный — на первую."""
+    ids = source_ids()
+    return f"/nodes?source={ids.index(source_id) + 1}" if source_id in ids else "/nodes"
+
+
 def tabs():
+    """Вкладки источников со счётчиками по цветам; только цвета — без истории и прочего из nodes_with_state."""
+    colors: dict = {}
+    for r in db.q(
+        "SELECT sn.source_id, COALESCE(ns.color, 'grey') AS color FROM source_nodes sn "
+        "LEFT JOIN node_state ns ON ns.node_id = sn.node_id"
+    ):
+        colors.setdefault(r["source_id"], []).append(r)
     out = []
-    for s in db.q("SELECT id, name FROM sources ORDER BY id"):
-        out.append({"key": s["id"], "label": s["name"], "counts": counts(nodes_with_state(s["id"]))})
+    for n, s in enumerate(db.q("SELECT id, name FROM sources ORDER BY id"), 1):
+        out.append({"key": n, "id": s["id"], "label": s["name"], "counts": counts(colors.get(s["id"], []))})
     return out
 
 
 def current_tab(request, tabs_list):
-    """id выбранного источника из ?source=, по умолчанию — первый."""
+    """id выбранного источника по номеру вкладки из ?source= (1, 2, 3…), по умолчанию — первый."""
     try:
-        sid = int(request.query_params.get("source", ""))
+        num = int(request.query_params.get("source", ""))
     except ValueError:
-        sid = None
-    keys = [t["key"] for t in tabs_list]
-    if sid in keys:
-        return sid
-    return keys[0] if keys else None
+        num = None
+    for t in tabs_list:
+        if t["key"] == num:
+            return t["id"]
+    return tabs_list[0]["id"] if tabs_list else None
