@@ -84,6 +84,9 @@ def alive_window(node_ids, address, start, end, step):
     node_ids = [n for n in dict.fromkeys(node_ids) if n]
     if not node_ids:
         return "unknown", None, None
+    # адрес мог уйти в доп. цели вместе со своей историей (основной ↔ доп. поменялись местами)
+    marks = ",".join("?" * len(node_ids))
+    node_ids += [r["id"] for r in db.q(f"SELECT id FROM nodes WHERE parent_id IN ({marks})", node_ids)]
     marks = ",".join("?" * len(node_ids))
     buckets: dict = {}
     for r in db.q(
@@ -125,7 +128,25 @@ def settle_pending():
 
 def startup():
     backfill()
+    repair()
     settle_pending()
+
+
+def repair():
+    """Убрать ложные «смены» от прежней версии backfill: у связанной ноды с другим адресом история цели (её
+    проверяют по адресу основной ноды) принималась за прошлые адреса этой ноды. Признак: запись закрыта как
+    replaced, после неё у ноды нет ни одной записи, а её адрес — тот, по которому цель проверяется сейчас."""
+    with _lock:
+        cur = db.conn().execute(
+            "DELETE FROM address_history WHERE id IN ("
+            " SELECT h.id FROM address_history h"
+            " JOIN source_nodes sn ON sn.id = h.sn_id JOIN nodes n ON n.id = sn.node_id"
+            " WHERE h.ended_at IS NOT NULL AND h.end_reason = 'replaced' AND h.bridge = 0 AND h.address = n.address"
+            " AND NOT EXISTS (SELECT 1 FROM address_history x WHERE x.sn_id = h.sn_id AND x.id != h.id"
+            "  AND x.started_at >= h.ended_at))"
+        )
+        db.conn().commit()
+    return cur.rowcount
 
 
 def forget_source(source_id):
@@ -184,7 +205,10 @@ def backfill():
     first = db.q1("SELECT ts FROM results ORDER BY id LIMIT 1")
     if first:
         edge = first["ts"] + EDGE_SEC
-        for sn in db.q("SELECT id, source_id, name, address, country, node_id FROM source_nodes WHERE bridge=0"):
+        for sn in db.q(
+            "SELECT sn.id, sn.source_id, sn.name, sn.address, sn.country, sn.node_id, n.address AS target_address "
+            "FROM source_nodes sn JOIN nodes n ON n.id = sn.node_id WHERE sn.bridge=0"
+        ):
             _backfill_one(dict(sn), edge)
             time.sleep(0.01)  # не мешать страницам и приёму результатов
     db.kv_set(BACKFILL_KEY, int(time.time()))
@@ -203,6 +227,9 @@ def _backfill_one(sn, edge):
     if not segs:
         return
     current = (sn["address"] or "").strip()
+    if current != (sn["target_address"] or "").strip():
+        # связанная нода с другим адресом: цель проверяется по адресу основной — это не история этой ноды
+        return
 
     def country(seg):
         return country_of(seg["address"], sn["country"])

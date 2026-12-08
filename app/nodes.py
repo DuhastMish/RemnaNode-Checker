@@ -137,8 +137,9 @@ def _copy_state(rows, to_id):
 
 
 def _sync_extras(node_id, sns, address, active, carry=None):
-    """Доп. цели основной цели по множеству доп. адресов. carry — (адрес, строки node_checker_state):
-    состояние для доп. цели с этим адресом, если она создаётся (прежний основной адрес).
+    """Доп. цели основной цели по множеству доп. адресов. carry — (адрес, строки node_checker_state, адрес как
+    был записан): состояние и история проверок для доп. цели с этим адресом, если она создаётся (прежний
+    основной адрес).
 
     Возвращает (изменился ли набор целей для чекеров, id новых доп. целей).
     """
@@ -161,6 +162,11 @@ def _sync_extras(node_id, sns, address, active, carry=None):
             )
             if carry and carry[0] == addr:
                 _copy_state(carry[1], extra_id)
+                # история проверок привязана к адресу: результаты прежнего основного — его доп. цели
+                db.x(
+                    "UPDATE results SET node_id=? WHERE node_id=? AND target_address IN (?, ?)",
+                    (extra_id, node_id, carry[0], carry[2]),
+                )
             new.append(extra_id)
             changed = True
             continue
@@ -238,19 +244,22 @@ def recompute(node_id):
 
 
 def _switch_address(node_id, old_address, new_address):
-    """Основной адрес сменился. Если новый был доп. адресом — его состояние чекеров переходит основной цели
-    (нода сразу видна живой); иначе новый адрес ещё никто не видел живым (seen_alive=0).
+    """Основной адрес сменился. Если новый был доп. адресом — его состояние чекеров и история проверок
+    (results: полоса, аптайм, задержка) переходят основной цели — нода сразу видна живой и с историей этого
+    адреса; иначе новый адрес ещё никто не видел живым (seen_alive=0).
 
-    Возвращает (прежний адрес, прежнее состояние основной) — для доп. цели, если прежний адрес остался в доп.
+    Возвращает (прежний адрес, прежнее состояние основной, прежний адрес как был записан) — для доп. цели,
+    если прежний адрес остался в доп.
     """
     prev = [dict(r) for r in db.q("SELECT * FROM node_checker_state WHERE node_id=?", (node_id,))]
     extra = db.q1("SELECT id FROM nodes WHERE parent_id=? AND address=?", (node_id, norm_address(new_address)))
     if extra:
         db.x("DELETE FROM node_checker_state WHERE node_id=?", (node_id,))
         db.x("UPDATE node_checker_state SET node_id=? WHERE node_id=?", (node_id, extra["id"]))
+        db.x("UPDATE results SET node_id=? WHERE node_id=?", (node_id, extra["id"]))
     else:
         db.x("UPDATE node_checker_state SET seen_alive=0 WHERE node_id=?", (node_id,))
-    return norm_address(old_address), prev
+    return norm_address(old_address), prev, old_address
 
 
 def link(node_id, other_node_id):
