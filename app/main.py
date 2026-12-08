@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"wg genkey недоступен: {e}", flush=True)
     threading.Thread(target=tunnel.start_if_configured, daemon=True).start()
-    threading.Thread(target=addresses.backfill, daemon=True).start()  # разово: журнал адресов по истории проверок
+    threading.Thread(target=addresses.startup, daemon=True).start()  # журнал адресов: заполнение и пересчёт
     egress.ensure()
     scheduler.setup()
     yield

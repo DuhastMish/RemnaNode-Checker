@@ -192,7 +192,13 @@ CREATE TABLE IF NOT EXISTS address_history (
     started_at  INTEGER NOT NULL,
     ended_at    INTEGER,                      -- NULL: адрес текущий
     end_reason  TEXT,                         -- replaced | removed
-    approx      INTEGER NOT NULL DEFAULT 0    -- 1: начало раньше, чем есть данные, — время жизни «не меньше»
+    approx      INTEGER NOT NULL DEFAULT 0,   -- 1: начало раньше, чем есть данные, — время жизни «не меньше»
+    node_id     TEXT,                         -- цель проверки: по её results считается, сколько адрес был зелёным
+    alive_state TEXT,                         -- после смены: alive | dead (ни одного зелёного интервала) | unknown
+    alive_from  INTEGER,                      -- первый и последний интервал, где все чекеры видели адрес green
+    alive_to    INTEGER,
+    bridge      INTEGER NOT NULL DEFAULT 0,   -- 1: мост — адрес это IP из A-записи домена, проверки идут по домену
+    domain      TEXT                          -- мост: домен (по нему в results target_address)
 );
 CREATE INDEX IF NOT EXISTS idx_addr_hist_sn ON address_history(sn_id, ended_at);
 CREATE INDEX IF NOT EXISTS idx_addr_hist_ended ON address_history(ended_at);
@@ -280,6 +286,12 @@ def init():
         ("source_nodes", "resolved", "TEXT NOT NULL DEFAULT '[]'"),
         ("source_nodes", "resolved_at", "INTEGER"),
         ("address_history", "country", "TEXT DEFAULT ''"),
+        ("address_history", "node_id", "TEXT"),
+        ("address_history", "alive_state", "TEXT"),
+        ("address_history", "alive_from", "INTEGER"),
+        ("address_history", "alive_to", "INTEGER"),
+        ("address_history", "bridge", "INTEGER NOT NULL DEFAULT 0"),
+        ("address_history", "domain", "TEXT"),
     ):
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")

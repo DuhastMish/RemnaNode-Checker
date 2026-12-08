@@ -136,7 +136,7 @@ def _upsert(source_id, item, now):
     row = db.q1(
         "SELECT id, node_id FROM source_nodes WHERE source_id=? AND external_id=?", (source_id, item["external_id"])
     )
-    track = not item["external_id"].startswith("bridge:")  # мосты — домены, их время жизни не считаем
+    track = not item["external_id"].startswith("bridge:")  # у мостов журнал по IP ведёт bridges.sync_source
     if row:
         db.x(
             "UPDATE source_nodes SET name=?, address=?, flags=?, country=?, fresh_port=?, is_active=?, ips=?, "
@@ -154,7 +154,15 @@ def _upsert(source_id, item, now):
             ),
         )
         if track:
-            addresses.track(row["id"], source_id, item["name"], item["address"], now, country=item.get("country", ""))
+            addresses.track(
+                row["id"],
+                source_id,
+                row["node_id"],
+                item["name"],
+                item["address"],
+                now,
+                country=item.get("country", ""),
+            )
         return row["node_id"]
     node_id = nodes.create_target(now)
     db.x(
@@ -178,7 +186,9 @@ def _upsert(source_id, item, now):
         sn_id = db.q1(
             "SELECT id FROM source_nodes WHERE source_id=? AND external_id=?", (source_id, item["external_id"])
         )["id"]
-        addresses.track(sn_id, source_id, item["name"], item["address"], now, new=True, country=item.get("country", ""))
+        addresses.track(
+            sn_id, source_id, node_id, item["name"], item["address"], now, new=True, country=item.get("country", "")
+        )
     return node_id
 
 

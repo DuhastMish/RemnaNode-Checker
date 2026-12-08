@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 
-from . import db, geoip, nodes, sources
+from . import addresses, db, geoip, nodes, sources
 
 PREFIX = "bridge:"
 _LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
@@ -180,6 +180,21 @@ def sync_source(src, now=None):
                     "UPDATE source_nodes SET bridge=1, resolved=?, resolved_at=? WHERE source_id=? AND external_id=?",
                     (json.dumps(ips), now, src["id"], item["external_id"]),
                 )
+                # время жизни моста — по IP из A-записи; DNS не ответил — журнал не трогаем
+                sn_id = db.q1(
+                    "SELECT id FROM source_nodes WHERE source_id=? AND external_id=?", (src["id"], item["external_id"])
+                )["id"]
+                addresses.track(
+                    sn_id,
+                    src["id"],
+                    node_id,
+                    item["name"],
+                    ", ".join(ips),
+                    now,
+                    new=not old,
+                    country=item["country"],
+                    domain=domain,
+                )
             else:
                 db.x(
                     "UPDATE source_nodes SET bridge=1 WHERE source_id=? AND external_id=?",
@@ -195,6 +210,7 @@ def sync_source(src, now=None):
         for domain, r in existing.items():
             if domain not in want:
                 db.x("DELETE FROM source_nodes WHERE id=?", (r["id"],))
+                addresses.close(r["id"], now)
                 nodes.recompute(r["node_id"])  # последняя нода цели — цель удаляется, инцидент закрывается
                 removed.append(domain)
 
