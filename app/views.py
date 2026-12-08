@@ -104,7 +104,7 @@ def nodes_with_state(source_id=None):
     """Ноды источников (плитки) с агрегированным состоянием их цели проверки."""
     sql = (
         "SELECT sn.id AS sn_id, sn.source_id, sn.external_id, sn.name, sn.address, sn.flags, sn.country, sn.is_active, "
-        "sn.is_primary, sn.bridge, sn.resolved, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
+        "sn.is_primary, sn.bridge, sn.resolved, sn.alerts_muted, n.id AS node_id, n.address AS target_address, n.fresh_port, n.rev, "
         "COALESCE(ns.color, 'grey') AS color, COALESCE(ns.probe_color, 'grey') AS probe_color, "
         "COALESCE(ns.ok_streak, 0) AS ok_streak, ns.ok_since, "
         "n.is_active AS target_active, ns.updated_at AS checked_at, ns.up_count, ns.down_count, "

@@ -267,7 +267,8 @@ def _extra_step(node_id):
 
 def _node_label(node_id):
     rows = db.q(
-        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country, sn.bridge FROM source_nodes sn "
+        "SELECT s.name AS source, sn.source_id, sn.name, sn.external_id, sn.country, sn.bridge, sn.alerts_muted "
+        "FROM source_nodes sn "
         "JOIN sources s ON s.id = sn.source_id "
         "WHERE sn.node_id=? ORDER BY sn.is_primary DESC, sn.id",
         (node_id,),
@@ -313,11 +314,16 @@ def _incident_step(node_id, old, color, up, down):
 
 def _send_node(node_id, text_for, payload):
     """Алерт по ноде — в каналы её источников. В текст и payload попадают только имена нод тех источников,
-    в чей канал он уходит (чужие источники связанной ноды не светятся). text_for(title) → text."""
-    names = _node_label(node_id)
+    в чей канал он уходит (чужие источники связанной ноды не светятся). text_for(title) → text.
+    Ноды с выключенным колокольчиком (alerts_muted) не учитываются: не осталось ни одной — в этот канал не шлём."""
+    names = [n for n in _node_label(node_id) if not n["alerts_muted"]]
+    if not names:
+        return
     for route in alerts.source_routes(n["source_id"] for n in names):
         ids = {s["id"] for s in route.sources}
         mine = [n for n in names if n["source_id"] in ids]
+        if not mine:
+            continue
         title = (
             ", ".join(f"{'мост ' if n['bridge'] else ''}{n['name'] or n['external_id']} ({n['source']})" for n in mine)
             or node_id

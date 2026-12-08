@@ -285,8 +285,8 @@ def _alert(sn_id, event, rate, base, users, drop_at, now):
         "SELECT sn.*, s.name AS source FROM source_nodes sn JOIN sources s ON s.id = sn.source_id WHERE sn.id=?",
         (sn_id,),
     )
-    if not sn:
-        return
+    if not sn or sn["alerts_muted"]:
+        return  # нода удалена или колокольчик выключен
     title = f"{sn['name'] or sn['external_id']} ({sn['source']}) {sn['address']}"
     r, b = mbps(rate), mbps(base)
     if event == "throughput_drop":

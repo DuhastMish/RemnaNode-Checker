@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS source_nodes (
     bridge        INTEGER NOT NULL DEFAULT 0,  -- 1: синтетическая нода-мост из домена хоста (external_id bridge:домен)
     resolved      TEXT NOT NULL DEFAULT '[]',  -- мост: A-записи домена при последней синхронизации, JSON ["1.2.3.4"]
     resolved_at   INTEGER,                     -- мост: когда домен резолвился успешно
+    alerts_muted  INTEGER NOT NULL DEFAULT 0,  -- 1: колокольчик выключен — алерты по этой ноде в каналы её источника не идут
     UNIQUE (source_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS idx_sn_node ON source_nodes(node_id);
@@ -285,6 +286,7 @@ def init():
         ("source_nodes", "bridge", "INTEGER NOT NULL DEFAULT 0"),
         ("source_nodes", "resolved", "TEXT NOT NULL DEFAULT '[]'"),
         ("source_nodes", "resolved_at", "INTEGER"),
+        ("source_nodes", "alerts_muted", "INTEGER NOT NULL DEFAULT 0"),
         ("address_history", "country", "TEXT DEFAULT ''"),
         ("address_history", "node_id", "TEXT"),
         ("address_history", "alive_state", "TEXT"),

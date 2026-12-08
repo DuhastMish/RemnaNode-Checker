@@ -290,6 +290,19 @@ def node_link(request: Request, node_id: str, other: str = Form("")):
     return RedirectResponse(f"/node/{node_id}?msg={'Связано' if ok else 'Не удалось связать'}", status_code=303)
 
 
+@router.post("/sn/{sn_id}/alerts")
+def sn_alerts(request: Request, sn_id: int):
+    """Колокольчик на плитке: включить/выключить алерты (вебхук и Telegram) по ноде источника. Инциденты
+    и состояние считаются как обычно — не уходят только уведомления."""
+    auth.require_admin(request)
+    sn = db.q1("SELECT alerts_muted FROM source_nodes WHERE id=?", (sn_id,))
+    if not sn:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    muted = 0 if sn["alerts_muted"] else 1
+    db.x("UPDATE source_nodes SET alerts_muted=? WHERE id=?", (muted, sn_id))
+    return {"muted": bool(muted)}
+
+
 @router.post("/sn/{sn_id}/unlink")
 def sn_unlink(request: Request, sn_id: int):
     auth.require_admin(request)

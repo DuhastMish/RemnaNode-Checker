@@ -88,6 +88,9 @@
     {% if r.bridge %}<span class="badge bridge" title="мост: домен из «Адреса» хоста, его IP нет среди нод источника — проверяется по домену, IP может меняться">мост</span>{% endif %}
     {% if admin and r.linked_count > 1 %}<span class="badge" title="связана с нодами других источников">×{{ r.linked_count }}</span>{% endif %}
     <span class="meta">
+      {% if admin and r.sn_id %}<button type="button" class="bell{{ ' off' if r.alerts_muted }}" data-sn="{{ r.sn_id }}"
+        title="{{ 'Оповещения выключены — включить' if r.alerts_muted else 'Оповещения включены — выключить' }}"
+        aria-pressed="{{ 'false' if r.alerts_muted else 'true' }}">{{ '🔕' if r.alerts_muted else '🔔' }}</button>{% endif %}
       {% if r.latency is not none %}<span class="lat">{{ r.latency }} мс</span>{% endif %}
       {% if r.uptime is not none %}<span class="up {{ 'ok' if r.uptime >= 99 else ('warn' if r.uptime >= 90 else 'bad') }}">{{ r.uptime }}%</span>{% endif %}
     </span>
