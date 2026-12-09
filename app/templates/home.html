@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set live = 30 %}{# автообновление: период «Авто», с #}
-{% from "_nodes.html" import pulse, stats_block, check_form %}
+{% from "_nodes.html" import pulse, stats_block, check_form, life_address %}
 {% block content %}
 {{ check_form() }}
 
@@ -51,7 +51,7 @@
     <tr>
       <td>{{ h.source }}</td>
       <td>{{ h.name or '—' }}{% if h.bridge %} <span class="badge bridge" title="мост: время жизни IP, на который указывал домен {{ h.domain }}">мост</span>{% endif %}</td>
-      <td>{% if h.country %}<span class="flag" title="{{ h.country }}">{{ h.country|flag }}</span>{% endif %}<code>{{ h.address }}</code></td>
+      <td>{{ life_address(h) }}</td>
       <td title="работал (все чекеры green): {{ h.alive_from|dt }} — {{ h.alive_to|dt }}&#10;адрес у ноды: {{ h.started_at|dt }} — {{ h.ended_at|dt }}{% if h.approx %}&#10;начало раньше, чем есть история проверок{% endif %}">
         <b>{{ '≥ ' if h.approx }}{{ h.lifetime|lifetime }}</b></td>
       <td class="muted"><span title="{{ h.ended_at|dt }}">{{ h.ended_at|ago }}</span>

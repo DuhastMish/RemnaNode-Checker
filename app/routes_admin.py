@@ -241,7 +241,13 @@ def node_page(request: Request, node_id: str, addr: str = ""):
     node = dict(node, target_active=node["is_active"])
     node["revivable"] = views.revivable(node)
     linked = nodes.linked(node_id)
-    addresses = _addresses(node, linked)
+    # имена в шапку: основная первой; у связанной — с источником, чтобы было видно, где меняется адрес
+    names = [
+        {"name": sn["name"], "source": sn["source_name"], "country": sn["country"], "bridge": sn["bridge"]}
+        for sn in linked
+    ]
+    lifetimes = addresses.for_node(node_id)
+    addrs = _addresses(node, linked)
     bridge = None
     bsn = next((sn for sn in linked if sn["bridge"]), None)
     if bsn:
@@ -249,7 +255,7 @@ def node_page(request: Request, node_id: str, addr: str = ""):
         geo = geoip.lookup(resolved[0]) if resolved else None
         bridge = {"resolved": resolved, "resolved_at": bsn["resolved_at"], "geo": geo}
     # история: основной и доп. адреса вместе, ?addr= — только один адрес
-    family = [node_id] + [e["id"] for e in (addresses["extras"] if addresses else [])]
+    family = [node_id] + [e["id"] for e in (addrs["extras"] if addrs else [])]
     marks = ",".join("?" * len(family))
     where, args = f"r.node_id IN ({marks})", list(family)
     if addr:
@@ -267,7 +273,7 @@ def node_page(request: Request, node_id: str, addr: str = ""):
         request,
         "node.html",
         node=node,
-        addresses=addresses,
+        addresses=addrs,
         bridge=bridge,
         hist_addr=addr,
         linked=linked,
@@ -279,7 +285,10 @@ def node_page(request: Request, node_id: str, addr: str = ""):
         incidents=[
             dict(r) for r in db.q("SELECT * FROM incidents WHERE node_id=? ORDER BY id DESC LIMIT 10", (node_id,))
         ],
-        title=node["address"] or node_id[:8],
+        names=names,
+        lifetimes=lifetimes,
+        life_avg=addresses.node_average(lifetimes),
+        title=" · ".join(dict.fromkeys(n["name"] for n in names if n["name"])) or node["address"] or node_id[:8],
     )
 
 

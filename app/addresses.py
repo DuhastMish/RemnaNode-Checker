@@ -170,6 +170,39 @@ def recent(limit=20):
     ]
 
 
+def for_node(node_id, limit=50):
+    """История адресов цели для её карточки: все записи её нод источников (и связанных), новые сверху, мёртвые
+    тоже. У текущего адреса время жизни считается на лету — по зелёным интервалам с его появления до сейчас."""
+    sn_ids = [r["id"] for r in db.q("SELECT id FROM source_nodes WHERE node_id=?", (node_id,))]
+    marks = ",".join("?" * len(sn_ids)) or "NULL"
+    rows = [
+        dict(r)
+        for r in db.q(
+            "SELECT h.*, s.name AS source, h.alive_to - h.alive_from AS lifetime, "
+            "(SELECT n.address FROM address_history n WHERE n.sn_id = h.sn_id AND n.started_at >= h.ended_at "
+            " AND (n.ended_at IS NULL OR n.alive_state = 'alive') ORDER BY n.started_at LIMIT 1) AS next_address "
+            "FROM address_history h JOIN sources s ON s.id = h.source_id "
+            f"WHERE h.sn_id IN ({marks}) OR h.node_id = ? ORDER BY h.ended_at IS NOT NULL, h.started_at DESC, h.id DESC "
+            "LIMIT ?",
+            (*sn_ids, node_id, limit),
+        )
+    ]
+    step = max(1, settings.get("check_interval_min")) * 60
+    now = int(time.time())
+    for h in rows:
+        if h["ended_at"] is None:
+            checked = h["domain"] if h["bridge"] else h["address"]
+            state, a, b = alive_window([h["node_id"], node_id], checked, h["started_at"], now + step, step)
+            h.update(alive_state=state, alive_from=a, alive_to=b, lifetime=(b - a) if a is not None else None)
+    return rows
+
+
+def node_average(rows):
+    """Среднее по сменившимся рабочим адресам из for_node (с известным началом): (сек, сколько)."""
+    lives = [h["lifetime"] for h in rows if h["ended_at"] and h["alive_state"] == "alive" and not h["approx"]]
+    return (round(sum(lives) / len(lives)) if lives else None), len(lives)
+
+
 def average(days=30):
     """Среднее время жизни (по зелёным интервалам) адресов, сменившихся за days дней, только с известным
     началом: (сек, сколько)."""

@@ -177,3 +177,9 @@
   </div>
 </form>
 {% endmacro %}
+
+{# Ячейка адреса в таблицах времени жизни: флаг и IP; у моста под IP — домен, по которому идут проверки #}
+{% macro life_address(h) -%}
+{% if h.country %}<span class="flag" title="{{ h.country }}">{{ h.country|flag }}</span>{% endif %}<code>{{ h.address }}</code>
+{%- if h.bridge and h.domain %}<div class="muted small" title="мост: чекеры проверяют домен, здесь — IP, на который он указывал">домен <code>{{ h.domain }}</code></div>{% endif %}
+{%- endmacro %}

@@ -1,8 +1,18 @@
 {% extends "base.html" %}
 {% set live = 60 %}{# автообновление: период «Авто», с #}
+{% from "_nodes.html" import life_address %}
 {% block content %}
 <div class="card">
+  {% set named = names|selectattr('name')|list %}
+  {% if named %}{# имя ноды — чтобы было видно, у какой ноды сейчас смотрим и меняем адрес #}
+  <h2 class="nodetitle"><span class="dot {{ node.color }}"></span>
+    {%- for n in named %}<span class="nm">{% if n.country %}<span class="flag" title="{{ n.country }}">{{ n.country|flag }}</span>{% endif %}{{ n.name }}
+      {%- if n.bridge %} <span class="badge bridge">мост</span>{% endif %}
+      {%- if named|length > 1 %} <span class="muted src">{{ n.source }}</span>{% endif %}</span>{% endfor %}</h2>
+  <div class="addrline"><code>{{ node.address or '—' }}</code>{% if node.fresh_port %} :{{ node.fresh_port }}{% endif %}</div>
+  {% else %}
   <h2><span class="dot {{ node.color }}"></span><code>{{ node.address or '—' }}</code>{% if node.fresh_port %} :{{ node.fresh_port }}{% endif %}</h2>
+  {% endif %}
   <div class="muted">
     {% if node.is_active %}{{ COLOR_LABEL[node.color] }} · активна
     {%- else %}<b>неактивна</b> · проверки: <span class="dot {{ node.probe_color }}"></span>{{ COLOR_LABEL[node.probe_color] }}
@@ -31,6 +41,36 @@
     <form method="post" action="/check"><input type="hidden" name="node_id" value="{{ node.id }}"><button type="submit">Проверить сейчас{% if addresses and addresses.extras %} — все адреса ({{ 1 + addresses.extras|length }}){% endif %}</button></form>
     <a class="btn secondary" href="{{ nodes_url(linked[0].source_id if linked else None) }}">← к списку</a>
   </div>
+</div>
+
+<div class="card" id="lifetimes">
+  <h2>Время жизни адресов <span class="muted" style="font-size:13px;font-weight:400">сколько адрес работал: все чекеры видели
+    его зелёным{% if life_avg[0] is not none %} · среднее по сменам: <b style="color:var(--text)">{{ life_avg[0]|lifetime }}</b>
+    ({{ life_avg[1] }}){% endif %}</span></h2>
+  {% if lifetimes %}
+  <div class="tscroll"><table>
+    <tr><th>{{ 'IP моста' if bridge else 'Адрес' }}</th>{% if linked|length > 1 %}<th>Источник</th>{% endif %}<th>Время жизни</th><th>Был адресом ноды</th><th>Итог</th></tr>
+    {% for h in lifetimes %}{% set cur = h.ended_at is none %}
+    <tr class="{{ 'dead' if h.alive_state in ('dead', 'unknown') and not cur }}">
+      <td>{{ life_address(h) }}</td>
+      {% if linked|length > 1 %}<td class="muted">{{ h.source }}</td>{% endif %}
+      <td title="{% if h.alive_from %}работал (все чекеры green): {{ h.alive_from|dt }} — {{ h.alive_to|dt }}{% endif %}{% if h.approx %}&#10;начало раньше, чем есть история проверок{% endif %}">
+        {%- if h.alive_state == 'alive' %}<b>{{ '≥ ' if h.approx }}{{ h.lifetime|lifetime }}</b>
+        {%- elif h.alive_state == 'dead' %}<span class="bad">не работал</span>
+        {%- else %}<span class="muted">{{ 'ещё не проверен' if cur else 'нет проверок' }}</span>{% endif %}</td>
+      <td class="muted"><span title="{{ h.started_at|dt }}">{{ h.started_at|dt }}</span> — {% if cur %}сейчас{% else %}<span title="{{ h.ended_at|ago }}">{{ h.ended_at|dt }}</span>{% endif %}</td>
+      <td>{% if cur %}<span class="ok">текущий</span>
+        {%- elif h.end_reason == 'removed' %}<span class="muted">нода удалена</span>
+        {%- elif h.next_address %}<span class="muted">→ <code>{{ h.next_address }}</code></span>
+        {%- else %}<span class="muted">заменён</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted small" style="margin:8px 0 0">Время жизни — от первой до последней проверки, где все чекеры видели адрес зелёным;
+    смена через сутки после смерти адреса эти сутки не добавляет. «Не работал» — ни одной зелёной проверки (на главной такие не показываются).</p>
+  {% else %}
+  <p class="muted" style="margin:0">Истории адресов пока нет — журнал ведёт синхронизация источников.</p>
+  {% endif %}
 </div>
 
 {% if addresses %}
